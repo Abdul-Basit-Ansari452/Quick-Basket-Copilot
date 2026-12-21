@@ -68,6 +68,25 @@ class Store:
             "total": order["total"],
         }
 
+    def find_products(self, query: str) -> list[dict[str, Any]]:
+        """Find up to five products by case-insensitive name or SKU substring."""
+        needle = query.strip().casefold()
+        if not needle:
+            return []
+        matches = []
+        for product in self._products.values():
+            if needle in product["name"].casefold() or needle in product["sku"].casefold():
+                matches.append({
+                    "sku": product["sku"],
+                    "name": product["name"],
+                    "category": product["category"],
+                    "price": product["price"],
+                    "in_stock": product["in_stock"],
+                })
+            if len(matches) == 5:
+                break
+        return matches
+
     def list_tickets(self) -> list[dict[str, Any]]:
         """Return this store's saved tickets."""
         return list(self._tickets)
