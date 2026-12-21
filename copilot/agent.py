@@ -1,12 +1,15 @@
 """LangChain support agent using one supplied QuickBasket store."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import HumanInTheLoopMiddleware
+from langchain.agents.middleware import AgentMiddleware, HumanInTheLoopMiddleware, ToolCallRequest
 from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool, tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.config import get_config
@@ -40,6 +43,42 @@ class _ApprovalLoggingMiddleware(HumanInTheLoopMiddleware):
             tool=tool_call["name"],
             decision=decision["type"],
             reason=decision.get("message", ""),
+        )
+        return result
+
+
+class _ToolActivityMiddleware(AgentMiddleware):
+    """Time every tool and give the model a safe response on failure."""
+
+    def __init__(self, log_path: str | Path) -> None:
+        super().__init__()
+        self.log_path = log_path
+
+    def wrap_tool_call(
+        self, request: ToolCallRequest, handler: Callable[[ToolCallRequest], Any],
+    ) -> Any:
+        name = request.tool_call["name"]
+        thread_id = request.runtime.config.get("configurable", {}).get("thread_id")
+        started = perf_counter()
+        try:
+            result = handler(request)
+            ok = not (isinstance(result, ToolMessage) and result.status == "error")
+        except Exception:
+            ok = False
+            log_event(
+                self.log_path, "error", level="ERROR", thread_id=thread_id,
+                where=f"tool:{name}", error="Tool execution failed.",
+            )
+            result = ToolMessage(
+                content="Sorry, that tool failed. I can create a ticket for staff to help.",
+                tool_call_id=request.tool_call["id"],
+                name=name,
+                status="error",
+            )
+        log_event(
+            self.log_path, "tool_call", thread_id=thread_id,
+            tool=name, args=request.tool_call["args"], ok=ok,
+            ms=max(0, round((perf_counter() - started) * 1000)),
         )
         return result
 
@@ -106,5 +145,5 @@ def build_agent(
         tools=_store_tools(store),
         system_prompt=_system_prompt(),
         checkpointer=thread_memory,
-        middleware=[_ApprovalLoggingMiddleware(log_path)],
+        middleware=[_ApprovalLoggingMiddleware(log_path), _ToolActivityMiddleware(log_path)],
     )
