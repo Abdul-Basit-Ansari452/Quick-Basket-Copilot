@@ -7,8 +7,8 @@ Work in order. Each checkbox is a small test or implementation step intended for
 
 - [x] **1 (L1-a, L2-a):** Write `test_L1a_appends_jsonl_and_creates_parent` and `test_L2a_chat_event_has_iso_time_level_event_thread`; observe failure for missing log writer. | File: `tests/test_logs.py`
 - [x] **2 (L1-a, L2-a):** Implement `log_event` JSONL append, parent creation, ISO time, and required fields. | File: `copilot/logs.py` | Done when task 1 tests pass; full suite remains RED for later tasks.
-- [ ] **3 (L4-a, L4-b):** Write `test_L4a_masks_nested_pii_before_message_truncation` and `test_L4b_never_logs_api_key`; observe failure. | File: `tests/test_logs.py`
-- [ ] **4 (L4-a, L4-b):** Apply Feature 1 `mask_pii` recursively; prevent key logging; cap message text at 500 after masking. | File: `copilot/logs.py` | Done when task 3 tests and `uv run pytest` pass.
+- [x] **3 (L4-a, L4-b):** Write `test_L4a_masks_nested_pii_before_message_truncation` and `test_L4b_never_logs_api_key`; observe failure. | File: `tests/test_logs.py`
+- [x] **4 (L4-a, L4-b):** Apply Feature 1 `mask_pii` recursively; prevent key logging; cap message text at 500 after masking. | File: `copilot/logs.py` | Done when task 3 tests pass; full suite remains RED for later tasks.
 - [ ] **5 (L7-a, L7-b):** Write `test_L7a_summary_counts_exact_eight_fields` and `test_L7b_missing_file_returns_eight_zeros`; observe failure. | File: `tests/test_logs.py`
 - [ ] **6 (L7-a, L7-b):** Implement exact `summarize_logs` counting contract. | File: `copilot/logs.py` | Done when task 5 tests and `uv run pytest` pass.
 - [ ] **7 (R24-a):** Write `test_R24a_exact_five_tools_delegate_to_same_store` using a fake model and Feature 1 store; observe failure. | File: `tests/test_agent.py`
