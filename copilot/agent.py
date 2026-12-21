@@ -75,11 +75,12 @@ def build_agent(
 ) -> Any:
     """Build a support agent with the passed model and per-agent conversation state."""
     del log_path  # Logging is connected in its dedicated implementation task.
+    thread_memory = checkpointer if checkpointer is not None else InMemorySaver()
     return create_agent(
         model=model,
         tools=_store_tools(store),
         system_prompt=_system_prompt(),
-        checkpointer=checkpointer if checkpointer is not None else InMemorySaver(),
+        checkpointer=thread_memory,
         middleware=[HumanInTheLoopMiddleware(
             interrupt_on={"issue_refund": {"allowed_decisions": ["approve", "reject"]}},
         )],
