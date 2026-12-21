@@ -1,7 +1,7 @@
 # Plan: Support agent and logs
 
 - Spec: `specs/02-agent-logs/spec.md`
-- Status: Ready for test-first implementation after approval
+- Status: Implemented; ready for human review
 
 ## 1. Approach
 

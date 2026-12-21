@@ -1,7 +1,7 @@
 # Tasks: Support agent and logs
 
 - Plan: `specs/02-agent-logs/plan.md`
-- Status: Implementation in progress; RED tests committed
+- Status: Implementation verified; ready for human review
 
 Work in order. Each checkbox is a small test or implementation step intended for 30 minutes or less. Write the named test first, observe its expected failure, implement only enough to pass, run `uv run pytest`, and mark the implementation task complete only when its criterion tests and the full offline suite pass. Preserve supplied data and Feature 1 behavior. Do not start Feature 3.
 
@@ -30,4 +30,6 @@ Work in order. Each checkbox is a small test or implementation step intended for
 - [x] **23 (L8-a, L8-b):** Write `test_L8a_cli_logs_displays_summary` and `test_L8b_cli_last_twenty_readable_events`; observe failure. | File: `tests/test_logs.py`
 - [x] **24 (L8-a, L8-b):** Add summary and recent-line CLI commands using `summarize_logs`; keep display human-readable. | File: `copilot/cli.py` | Done when task 23 tests and `uv run pytest` pass.
 - [x] **25 (R24-R29, L1-L8):** Run `uv run pytest`; verify all 25 named Feature 2 tests, every acceptance criterion, exact public contract, fake-model-only tests, and no data or secret changes. Review `git diff` and `git status`. | Done: 113 passed, 0 failed; coverage and Git review complete.
-- [ ] **26 (R24-R29, L1-L8):** Record verification in this checklist and request manual review. Set the spec status to Done only under the project's acceptance workflow. | Done when status reflects the actual outcome.
+- [x] **26 (R24-R29, L1-L8):** Record verification in this checklist and request manual review. Set the spec status to Done only under the project's acceptance workflow. | Done: review requested; spec remains Checked pending acceptance.
+
+Verification on 2026-12-22: `uv run pytest` collected 113 tests and passed all 113. All 25 Feature 2 tests and the 88 existing setup/Feature 1 tests pass offline. The 22 acceptance criteria map to named tests in the plan. No supplied data, evaluation cases, templates, or GitHub files changed.
