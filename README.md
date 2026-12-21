@@ -6,7 +6,7 @@
 Write 2 or 3 lines.
 
 ## Features
-- [ ] Project setup
+- [x] Project setup
 - [ ] Feature 1: Store tools and privacy
 - [ ] Feature 2: Support chat agent and logs
 - [ ] Feature 3: Guardrails and evals
@@ -18,10 +18,10 @@ Write 2 or 3 lines.
 - [ ] Bonus: GitHub test check
 
 ## How to run it
-Write the commands here.
+Copy `.env.example` to `.env`, set `OPENAI_API_KEY` and an `openai:` model name, then run `uv sync`. Check model access with `uv run python -m copilot.config` (one real API call). The chat command arrives in Feature 2.
 
 ## How to run the tests
-Write the command here.
+`uv run pytest` runs offline tests without an API key.
 
 ## Guardrails
 Write 3 to 5 lines: which layers protect the copilot.
