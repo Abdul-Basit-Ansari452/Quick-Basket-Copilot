@@ -9,7 +9,7 @@ from typing import Any
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware, HumanInTheLoopMiddleware, ToolCallRequest
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import BaseTool, tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.config import get_config
@@ -83,6 +83,35 @@ class _ToolActivityMiddleware(AgentMiddleware):
         return result
 
 
+class _TurnLoggingMiddleware(AgentMiddleware):
+    """Log one incoming customer message and one completed reply per turn."""
+
+    def __init__(self, log_path: str | Path) -> None:
+        super().__init__()
+        self.log_path = log_path
+
+    def before_agent(self, state: dict[str, Any], runtime: Any) -> None:
+        del runtime
+        messages = state.get("messages", [])
+        if messages and isinstance(messages[-1], HumanMessage):
+            text = str(messages[-1].content)
+            log_event(
+                self.log_path, "message_in",
+                thread_id=get_config().get("configurable", {}).get("thread_id"),
+                text=text, chars=len(text),
+            )
+
+    def after_agent(self, state: dict[str, Any], runtime: Any) -> None:
+        del runtime
+        messages = state.get("messages", [])
+        if messages and isinstance(messages[-1], AIMessage):
+            log_event(
+                self.log_path, "message_out",
+                thread_id=get_config().get("configurable", {}).get("thread_id"),
+                text=str(messages[-1].content),
+            )
+
+
 def _system_prompt() -> str:
     """Read store policies and state the required support behavior."""
     policies = (Path(__file__).resolve().parents[1] / "data" / "policies.md").read_text(
@@ -145,5 +174,9 @@ def build_agent(
         tools=_store_tools(store),
         system_prompt=_system_prompt(),
         checkpointer=thread_memory,
-        middleware=[_ApprovalLoggingMiddleware(log_path), _ToolActivityMiddleware(log_path)],
+        middleware=[
+            _TurnLoggingMiddleware(log_path),
+            _ApprovalLoggingMiddleware(log_path),
+            _ToolActivityMiddleware(log_path),
+        ],
     )
