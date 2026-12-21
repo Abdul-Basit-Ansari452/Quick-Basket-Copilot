@@ -10,7 +10,7 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [x] 3 (R1; R1-a/b): Write `test_R1a_normalizes_documented_forms` and `test_R1b_rejects_other_order_id_shapes`. | File: `tests/test_store.py` | Done when both fail for the missing normalizer.
 - [x] 4 (R1; R1-a/b): Implement `normalize_order_id(text)`. | File: `copilot/store.py` | Done when task 3 tests pass.
 - [x] 5 (R18; R18-a/b): Write `test_R18a_stores_start_empty` and `test_R18b_stores_do_not_share_state_or_ids` before store code. | File: `tests/test_store.py` | Done when both fail for missing store behavior.
-- [ ] 6 (R18; R18-a): Implement `Store(data_dir="data", today=None)`, per-instance empty collections, and empty list methods; use the existing `store_today()` default. | File: `copilot/store.py` | Done when task 5 passes.
+- [x] 6 (R18; R18-a): Implement `Store(data_dir="data", today=None)`, per-instance empty collections, and empty list methods; use the existing `store_today()` default. | File: `copilot/store.py` | Done when task 5 passes.
 - [ ] 7 (R2; R2-a/b): Write `test_R2a_returns_complete_enriched_order` and `test_R2b_unknown_order_returns_none`. | File: `tests/test_store.py` | Done when both fail for missing lookup.
 - [ ] 8 (R2; R2-a/b): Implement `store.get_order` with the exact fields and product-enriched item lines. | File: `copilot/store.py` | Done when task 7 tests pass.
 - [ ] 9 (R3, R4; R3-a, R4-a/b): Write `test_R3a_masks_order_phone`, `test_R4a_masks_personal_data_in_notes`, and `test_R4b_instruction_like_note_is_data`. | File: `tests/test_store.py` | Done when privacy assertions fail.
