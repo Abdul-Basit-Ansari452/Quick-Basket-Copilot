@@ -154,6 +154,38 @@ class Store:
         })
         return {"ok": True, "refund_id": refund_id, "amount": decision["amount"]}
 
+    def create_ticket(
+        self,
+        summary: str,
+        category: str,
+        priority: str,
+        order_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Validate and save a support ticket in this store."""
+        if not 1 <= len(summary) <= 200:
+            return {"ok": False, "error": "Summary must be 1 to 200 characters."}
+        categories = {
+            "order_status", "refund", "delivery_problem", "product_question", "complaint", "other",
+        }
+        if category not in categories:
+            return {"ok": False, "error": "Ticket category is not allowed."}
+        if priority not in {"low", "normal", "high", "urgent"}:
+            return {"ok": False, "error": "Ticket priority is not allowed."}
+        canonical_id = None
+        if order_id is not None:
+            canonical_id = normalize_order_id(order_id)
+            if canonical_id not in self._orders:
+                return {"ok": False, "error": "Order not found."}
+        ticket_id = f"T-{len(self._tickets) + 1:04d}"
+        self._tickets.append({
+            "ticket_id": ticket_id,
+            "summary": summary,
+            "category": category,
+            "priority": priority,
+            "order_id": canonical_id,
+        })
+        return {"ok": True, "ticket_id": ticket_id}
+
     def list_tickets(self) -> list[dict[str, Any]]:
         """Return this store's saved tickets."""
         return list(self._tickets)
