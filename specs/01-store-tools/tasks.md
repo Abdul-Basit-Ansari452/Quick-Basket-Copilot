@@ -24,7 +24,7 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [x] 17 (R10; R10-a): Write `test_R10a_all_reason_category_cells`, parameterized across all 24 outcomes. | File: `tests/test_store.py` | Done when the matrix has failing cases.
 - [x] 18 (R10; R10-a): Enforce the full reason/category matrix in `store.check_refund`. | File: `copilot/store.py` | Done when task 17 passes.
 - [x] 19 (R11; R11-a/b): Write `test_R11a_fresh_day_one_and_day_two` and `test_R11b_nonfresh_day_seven_and_day_eight`. | File: `tests/test_store.py` | Done when boundary behavior fails.
-- [ ] 20 (R11; R11-a/b): Add delivery-day-based date limits to `store.check_refund`. | File: `copilot/store.py` | Done when task 19 tests pass.
+- [x] 20 (R11; R11-a/b): Add delivery-day-based date limits to `store.check_refund`. | File: `copilot/store.py` | Done when task 19 tests pass.
 - [ ] 21 (R12; R12-a): Write `test_R12a_refunds_line_total_without_delivery_fee`. | File: `tests/test_store.py` | Done when the amount assertion fails.
 - [ ] 22 (R12; R12-a): Return the selected line's quantity times price, excluding delivery fee. | File: `copilot/store.py` | Done when task 21 passes.
 - [ ] 23 (R13, R14; R13-a, R14-a/b/c): Write `test_R13a_refunds_each_item_line_once`, `test_R14a_issue_returns_first_refund_and_lists_it`, `test_R14b_refused_issue_does_not_consume_id`, and `test_R14c_issue_rechecks_eligibility`. | File: `tests/test_store.py` | Done when issue, duplicate and recheck assertions fail.

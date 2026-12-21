@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -118,6 +119,11 @@ class Store:
         category = self._products[line["sku"]]["category"]
         if category not in allowed_categories[normalized_reason]:
             return {"eligible": False, "amount": 0, "message": "Reason does not apply to this item."}
+        delivery_day = date.fromisoformat(order["delivered_on"])
+        elapsed_days = (date.fromisoformat(self.today) - delivery_day).days
+        deadline_days = 1 if category == "fresh" else 7
+        if elapsed_days < 0 or elapsed_days > deadline_days:
+            return {"eligible": False, "amount": 0, "message": "Refund time limit has passed."}
         return {
             "eligible": True,
             "amount": line["qty"] * line["price"],
