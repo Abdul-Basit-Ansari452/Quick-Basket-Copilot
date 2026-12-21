@@ -102,6 +102,11 @@ class Store:
         )
         if line is None:
             return {"eligible": False, "amount": 0, "message": "Item is not in this order."}
+        if any(
+            refund["order_id"] == canonical_id and refund["sku"] == line["sku"]
+            for refund in self._refunds
+        ):
+            return {"eligible": False, "amount": 0, "message": "Item line was already refunded."}
         normalized_reason = re.sub(r"[ -]+", "_", reason.strip().casefold())
         allowed_reasons = {
             "damaged", "wrong_item", "missing", "expired", "not_working", "changed_mind",
@@ -129,6 +134,25 @@ class Store:
             "amount": line["qty"] * line["price"],
             "message": "Eligible for refund.",
         }
+
+    def issue_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
+        """Recheck all refund rules and save one successful line refund."""
+        decision = self.check_refund(order_id, sku, reason)
+        if not decision["eligible"]:
+            return {"ok": False, "error": decision["message"]}
+        canonical_id = normalize_order_id(order_id)
+        order = self._orders[canonical_id]
+        line = next(item for item in order["items"] if item["sku"].casefold() == sku.casefold())
+        normalized_reason = re.sub(r"[ -]+", "_", reason.strip().casefold())
+        refund_id = f"RF-{len(self._refunds) + 1:04d}"
+        self._refunds.append({
+            "refund_id": refund_id,
+            "order_id": canonical_id,
+            "sku": line["sku"],
+            "reason": normalized_reason,
+            "amount": decision["amount"],
+        })
+        return {"ok": True, "refund_id": refund_id, "amount": decision["amount"]}
 
     def list_tickets(self) -> list[dict[str, Any]]:
         """Return this store's saved tickets."""
