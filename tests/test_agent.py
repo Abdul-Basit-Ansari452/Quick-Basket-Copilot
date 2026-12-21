@@ -192,6 +192,29 @@ def test_R27b_cli_new_and_exit(monkeypatch, capsys, tmp_path: Path) -> None:
     assert "Second chat" in second_history
 
 
+def test_R24b_cli_rejection_does_not_execute_refund(monkeypatch, capsys, tmp_path: Path) -> None:
+    model = FakeChatModel(replies=[
+        fake_tool_reply("issue_refund", {
+            "order_id": "QB-1001", "sku": "F-102", "reason": "damaged",
+        }),
+        AIMessage(content="Sorry, I cannot pay that refund without approval."),
+    ])
+    monkeypatch.setattr(config, "get_model", lambda: model)
+    prepare_cli_cwd(monkeypatch, tmp_path)
+    output = run_cli(
+        monkeypatch, capsys, ["chat"],
+        ["Refund damaged milk", "reject", "Staff declined", "exit"],
+    )
+    assert "Approval required" in output
+    assert "issue_refund" in output
+    assert "cannot pay" in output
+    records = events(tmp_path / "logs" / "copilot.jsonl")
+    assert any(record["event"] == "approval" and record["decision"] == "reject"
+               for record in records)
+    assert not any(record["event"] == "tool_call" and record["tool"] == "issue_refund"
+                   for record in records)
+
+
 def test_R28a_tool_exception_recovers_and_logs_safely(tmp_path: Path) -> None:
     class BrokenStore(Store):
         def get_order(self, order_id: str):

@@ -70,6 +70,7 @@ Each test below uses a fake model or no model, fictional supplied data, and `tmp
 |---|---|---|
 | `test_R24a_exact_five_tools_delegate_to_same_store` | R24-a | `tests/test_agent.py` |
 | `test_R24b_refund_waits_for_approval_and_rejection_does_not_pay` | R24-b | `tests/test_agent.py` |
+| `test_R24b_cli_rejection_does_not_execute_refund` | R24-b | `tests/test_agent.py` |
 | `test_R25a_prompt_contains_policies_and_tool_grounding` | R25-a | `tests/test_agent.py` |
 | `test_R25b_prompt_covers_language_scope_and_ticket` | R25-b | `tests/test_agent.py` |
 | `test_R26a_same_thread_remembers_prior_turn` | R26-a | `tests/test_agent.py` |
