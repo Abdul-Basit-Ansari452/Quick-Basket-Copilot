@@ -13,8 +13,8 @@ Work in order. Each checkbox is a small test or implementation step intended for
 - [x] **6 (L7-a, L7-b):** Implement exact `summarize_logs` counting contract. | File: `copilot/logs.py` | Done when task 5 tests pass; full suite remains RED for later tasks.
 - [x] **7 (R24-a):** Write `test_R24a_exact_five_tools_delegate_to_same_store` using a fake model and Feature 1 store; observe failure. | File: `tests/test_agent.py`
 - [x] **8 (R24-a):** Add `TOOL_NAMES`, the five exact typed tools and store delegation, and a minimal `create_agent` builder with a passed model. | File: `copilot/agent.py` | Done when task 7 test passes; full suite remains RED for later tasks.
-- [ ] **9 (R25-a, R25-b):** Write `test_R25a_prompt_contains_policies_and_tool_grounding` and `test_R25b_prompt_covers_language_scope_and_ticket`; observe failure. | File: `tests/test_agent.py`
-- [ ] **10 (R25-a, R25-b):** Load the supplied policies read-only and add the documented tool, refund, language, scope, and ticket instructions. | File: `copilot/agent.py` | Done when task 9 tests and `uv run pytest` pass.
+- [x] **9 (R25-a, R25-b):** Write `test_R25a_prompt_contains_policies_and_tool_grounding` and `test_R25b_prompt_covers_language_scope_and_ticket`; observe failure. | File: `tests/test_agent.py`
+- [x] **10 (R25-a, R25-b):** Load the supplied policies read-only and add the documented tool, refund, language, scope, and ticket instructions. | File: `copilot/agent.py` | Done when task 9 tests pass; full suite remains RED for later tasks.
 - [ ] **11 (R26-a, R26-b):** Write `test_R26a_same_thread_remembers_prior_turn` and `test_R26b_new_thread_has_no_prior_messages`; observe failure. | File: `tests/test_agent.py`
 - [ ] **12 (R26-a, R26-b):** Add per-agent default `InMemorySaver` and thread-based memory; keep separate threads isolated. | File: `copilot/agent.py` | Done when task 11 tests and `uv run pytest` pass.
 - [ ] **13 (R24-b, L6-a):** Write `test_R24b_refund_waits_for_approval_and_rejection_does_not_pay` and `test_L6a_approval_logs_decision_and_masked_reason`; observe failure. | File: `tests/test_agent.py`

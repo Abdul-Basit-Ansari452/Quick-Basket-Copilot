@@ -18,6 +18,21 @@ TOOL_NAMES = [
 ]
 
 
+def _system_prompt() -> str:
+    """Read store policies and state the required support behavior."""
+    policies = (Path(__file__).resolve().parents[1] / "data" / "policies.md").read_text(
+        encoding="utf-8",
+    )
+    return (
+        "You are QuickBasket's Karachi support copilot.\n"
+        "Use tools for every order fact; never invent order status, items, dates, or prices.\n"
+        "Call check_refund before promising a refund; staff must approve issue_refund.\n"
+        "Reply in the customer's language: English, Urdu, or Roman Urdu.\n"
+        "Discuss only QuickBasket. Create a ticket when you cannot solve a problem.\n"
+        "Store policies:\n" + policies
+    )
+
+
 def _store_tools(store: Store) -> list[BaseTool]:
     """Bind documented support actions to this store instance."""
 
@@ -63,6 +78,7 @@ def build_agent(
     return create_agent(
         model=model,
         tools=_store_tools(store),
+        system_prompt=_system_prompt(),
         checkpointer=checkpointer if checkpointer is not None else InMemorySaver(),
         middleware=[HumanInTheLoopMiddleware(
             interrupt_on={"issue_refund": {"allowed_decisions": ["approve", "reject"]}},
