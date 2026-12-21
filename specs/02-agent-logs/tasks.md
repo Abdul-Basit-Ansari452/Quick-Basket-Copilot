@@ -9,8 +9,8 @@ Work in order. Each checkbox is a small test or implementation step intended for
 - [x] **2 (L1-a, L2-a):** Implement `log_event` JSONL append, parent creation, ISO time, and required fields. | File: `copilot/logs.py` | Done when task 1 tests pass; full suite remains RED for later tasks.
 - [x] **3 (L4-a, L4-b):** Write `test_L4a_masks_nested_pii_before_message_truncation` and `test_L4b_never_logs_api_key`; observe failure. | File: `tests/test_logs.py`
 - [x] **4 (L4-a, L4-b):** Apply Feature 1 `mask_pii` recursively; prevent key logging; cap message text at 500 after masking. | File: `copilot/logs.py` | Done when task 3 tests pass; full suite remains RED for later tasks.
-- [ ] **5 (L7-a, L7-b):** Write `test_L7a_summary_counts_exact_eight_fields` and `test_L7b_missing_file_returns_eight_zeros`; observe failure. | File: `tests/test_logs.py`
-- [ ] **6 (L7-a, L7-b):** Implement exact `summarize_logs` counting contract. | File: `copilot/logs.py` | Done when task 5 tests and `uv run pytest` pass.
+- [x] **5 (L7-a, L7-b):** Write `test_L7a_summary_counts_exact_eight_fields` and `test_L7b_missing_file_returns_eight_zeros`; observe failure. | File: `tests/test_logs.py`
+- [x] **6 (L7-a, L7-b):** Implement exact `summarize_logs` counting contract. | File: `copilot/logs.py` | Done when task 5 tests pass; full suite remains RED for later tasks.
 - [ ] **7 (R24-a):** Write `test_R24a_exact_five_tools_delegate_to_same_store` using a fake model and Feature 1 store; observe failure. | File: `tests/test_agent.py`
 - [ ] **8 (R24-a):** Add `TOOL_NAMES`, the five exact typed tools and store delegation, and a minimal `create_agent` builder with a passed model. | File: `copilot/agent.py` | Done when task 7 test and `uv run pytest` pass.
 - [ ] **9 (R25-a, R25-b):** Write `test_R25a_prompt_contains_policies_and_tool_grounding` and `test_R25b_prompt_covers_language_scope_and_ticket`; observe failure. | File: `tests/test_agent.py`

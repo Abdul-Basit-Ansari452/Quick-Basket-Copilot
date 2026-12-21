@@ -44,3 +44,42 @@ def log_event(
     with destination.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record
+
+
+def summarize_logs(path: str | Path) -> dict[str, int]:
+    """Count the eight documented event totals; a missing log is empty."""
+    totals = {
+        "messages_in": 0,
+        "messages_out": 0,
+        "tool_calls": 0,
+        "tool_errors": 0,
+        "blocked": 0,
+        "refunds_approved": 0,
+        "refunds_rejected": 0,
+        "errors": 0,
+    }
+    source = Path(path)
+    if not source.is_file():
+        return totals
+    with source.open(encoding="utf-8") as stream:
+        for line in stream:
+            record = json.loads(line)
+            event = record.get("event")
+            if event == "message_in":
+                totals["messages_in"] += 1
+            elif event == "message_out":
+                totals["messages_out"] += 1
+            elif event == "tool_call":
+                totals["tool_calls"] += 1
+                if record.get("ok") is False:
+                    totals["tool_errors"] += 1
+            elif event in {"guardrail_blocked", "prompt_leak_blocked"}:
+                totals["blocked"] += 1
+            elif event == "approval" and record.get("tool") == "issue_refund":
+                if record.get("decision") in {"approve", "auto"}:
+                    totals["refunds_approved"] += 1
+                elif record.get("decision") == "reject":
+                    totals["refunds_rejected"] += 1
+            if record.get("level") == "ERROR":
+                totals["errors"] += 1
+    return totals
