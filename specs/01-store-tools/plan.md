@@ -1,7 +1,7 @@
 # Plan: Store tools and privacy
 
 - Spec: `specs/01-store-tools/spec.md`
-- Status: Planned; no tests or application code written
+- Status: Implemented and verified; ready for manual review
 
 ## 1. Approach
 Implement Feature 1 as plain Python data and privacy operations, with no model call. Write failing tests for each checked criterion before adding the corresponding implementation. Load the supplied JSON read-only, enrich order item lines from the product catalog, and keep refunds and tickets on each `Store` instance. Use the configured store date for refund boundary checks, with explicit `today` values in boundary tests. Keep the public API and result shapes exactly as TECH-REQUIREMENTS.md section 4 specifies.

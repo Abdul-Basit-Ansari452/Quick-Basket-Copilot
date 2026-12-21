@@ -3,7 +3,7 @@
 - Feature: 01 Store tools and privacy
 - Status: Checked
 
-Checked against `CLIENT-BRIEF.md` R1–R18 and `TECH-REQUIREMENTS.md` sections 4 and 8. Implementation is pending.
+Checked against `CLIENT-BRIEF.md` R1–R18 and `TECH-REQUIREMENTS.md` sections 4 and 8. Implementation and offline tests pass; manual review is pending.
 
 ## 1. Goal
 QuickBasket staff need dependable order and product facts, consistent refund decisions, and tickets for unresolved issues. Customer phone numbers and personal data in delivery notes must be hidden before order details are shown. This feature supplies those store operations without AI.
@@ -92,3 +92,4 @@ QuickBasket staff need dependable order and product facts, consistent refund dec
 
 ## 8. Change log
 - v1 (2026-12-21): checked R1–R18 against the brief and technical contract; no code or tests written.
+- v2 (2026-12-21): implemented R1–R18 and verified all acceptance criteria with offline tests; awaiting manual review.

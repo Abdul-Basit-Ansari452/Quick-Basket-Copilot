@@ -1,7 +1,7 @@
 # Tasks: Store tools and privacy
 
 - Plan: `specs/01-store-tools/plan.md`
-- Status: Planned; every task remains unchecked because no tests or application code have been written
+- Status: Implementation verified; ready for manual review
 
 Follow each test task with its implementation task. Each task is intended to take 30 minutes or less. Test names and criterion mapping are specified in the plan. Do not edit the supplied data.
 
@@ -34,4 +34,4 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [x] 27 (R17; R17-a): Write `test_R17a_ticket_ids_advance_only_on_success`. | File: `tests/test_store.py` | Done when the numbering assertion fails.
 - [x] 28 (R17; R17-a): Number accepted tickets consecutively without consuming an ID on refusal. | File: `copilot/store.py` | Done when task 27 passes.
 - [x] 29 (R1–R18): Run `uv run pytest`; check the section 4 public contract. | Done when 18+ store tests and all setup tests pass.
-- [ ] 30 (R1–R18): Record final verification and request review; set the spec to Done only when the feature is accepted and merged under the project workflow. | Files: `specs/01-store-tools/spec.md`, `specs/01-store-tools/tasks.md` | Done when review and status reflect the actual outcome.
+- [x] 30 (R1–R18): Record final verification and request review; set the spec to Done only when the feature is accepted and merged under the project workflow. | Files: `specs/01-store-tools/spec.md`, `specs/01-store-tools/tasks.md` | Done when review and status reflect the actual outcome.
