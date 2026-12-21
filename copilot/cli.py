@@ -1,7 +1,9 @@
 """Terminal commands for QuickBasket support staff."""
 
 import argparse
+import json
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -10,6 +12,7 @@ from langgraph.types import Command
 
 from copilot import config
 from copilot.agent import build_agent
+from copilot.logs import _private, summarize_logs
 from copilot.safety import mask_pii
 from copilot.store import Store
 
@@ -78,13 +81,37 @@ def _chat() -> None:
         _run_turn(agent, text, thread_id)
 
 
+def _show_logs(last: int | None) -> None:
+    """Show either aggregate counts or a bounded set of recent safe events."""
+    path = Path("logs/copilot.jsonl")
+    if last is None:
+        for name, count in summarize_logs(path).items():
+            print(f"{name}: {count}")
+        return
+    if not path.is_file():
+        return
+    lines = path.read_text(encoding="utf-8").splitlines()[-last:]
+    for line in lines:
+        record = _private(json.loads(line))
+        details = " ".join(
+            f"{key}={value}" for key, value in record.items()
+            if key not in {"time", "level", "event"}
+        )
+        print(f"{record['time']} {record['level']} {record['event']} {details}")
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Dispatch staff terminal commands."""
     parser = argparse.ArgumentParser(prog="quickbasket")
     parser.add_argument("command", choices=["chat", "logs"])
+    parser.add_argument("--last", type=int)
     args = parser.parse_args(argv)
+    if args.last is not None and args.last < 1:
+        parser.error("--last must be a positive integer")
     if args.command == "chat":
         _chat()
+    else:
+        _show_logs(args.last)
 
 
 if __name__ == "__main__":
