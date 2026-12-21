@@ -101,6 +101,12 @@ class Store:
         )
         if line is None:
             return {"eligible": False, "amount": 0, "message": "Item is not in this order."}
+        normalized_reason = re.sub(r"[ -]+", "_", reason.strip().casefold())
+        allowed_reasons = {
+            "damaged", "wrong_item", "missing", "expired", "not_working", "changed_mind",
+        }
+        if normalized_reason not in allowed_reasons:
+            return {"eligible": False, "amount": 0, "message": "Refund reason is not allowed."}
         return {
             "eligible": True,
             "amount": line["qty"] * line["price"],
