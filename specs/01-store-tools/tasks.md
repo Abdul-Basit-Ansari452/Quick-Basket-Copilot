@@ -12,7 +12,7 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [x] 5 (R18; R18-a/b): Write `test_R18a_stores_start_empty` and `test_R18b_stores_do_not_share_state_or_ids` before store code. | File: `tests/test_store.py` | Done when both fail for missing store behavior.
 - [x] 6 (R18; R18-a): Implement `Store(data_dir="data", today=None)`, per-instance empty collections, and empty list methods; use the existing `store_today()` default. | File: `copilot/store.py` | Done when task 5 passes.
 - [x] 7 (R2; R2-a/b): Write `test_R2a_returns_complete_enriched_order` and `test_R2b_unknown_order_returns_none`. | File: `tests/test_store.py` | Done when both fail for missing lookup.
-- [ ] 8 (R2; R2-a/b): Implement `store.get_order` with the exact fields and product-enriched item lines. | File: `copilot/store.py` | Done when task 7 tests pass.
+- [x] 8 (R2; R2-a/b): Implement `store.get_order` with the exact fields and product-enriched item lines. | File: `copilot/store.py` | Done when task 7 tests pass.
 - [ ] 9 (R3, R4; R3-a, R4-a/b): Write `test_R3a_masks_order_phone`, `test_R4a_masks_personal_data_in_notes`, and `test_R4b_instruction_like_note_is_data`. | File: `tests/test_store.py` | Done when privacy assertions fail.
 - [ ] 10 (R3, R4; R3-a, R4-a/b): Mask returned order phones and notes; leave instruction-like note text inert. | File: `copilot/store.py` | Done when task 9 tests pass.
 - [ ] 11 (R6; R6-a/b): Write `test_R6a_searches_name_and_sku_case_insensitively` and `test_R6b_empty_search_and_five_result_limit`. | File: `tests/test_store.py` | Done when both fail for missing product search.

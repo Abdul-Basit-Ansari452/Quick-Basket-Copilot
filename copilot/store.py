@@ -33,6 +33,40 @@ class Store:
         self._tickets: list[dict[str, Any]] = []
         self._refunds: list[dict[str, Any]] = []
 
+    def get_order(self, order_id: str) -> dict[str, Any] | None:
+        """Return a known order with product details and a masked phone."""
+        canonical_id = normalize_order_id(order_id)
+        order = self._orders.get(canonical_id) if canonical_id is not None else None
+        if order is None:
+            return None
+
+        phone_digits = re.sub(r"\D", "", order["phone"])
+        masked_phone = f"{phone_digits[:4]}-*****{phone_digits[-2:]}"
+        items = []
+        for line in order["items"]:
+            product = self._products[line["sku"]]
+            items.append({
+                "sku": line["sku"],
+                "name": product["name"],
+                "category": product["category"],
+                "qty": line["qty"],
+                "price": line["price"],
+                "line_total": line["qty"] * line["price"],
+            })
+        return {
+            "order_id": order["order_id"],
+            "customer_name": order["customer_name"],
+            "phone": masked_phone,
+            "area": order["area"],
+            "note": order["note"],
+            "status": order["status"],
+            "placed_on": order["placed_on"],
+            "delivered_on": order["delivered_on"],
+            "items": items,
+            "delivery_fee": order["delivery_fee"],
+            "total": order["total"],
+        }
+
     def list_tickets(self) -> list[dict[str, Any]]:
         """Return this store's saved tickets."""
         return list(self._tickets)
