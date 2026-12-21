@@ -18,7 +18,7 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [x] 11 (R6; R6-a/b): Write `test_R6a_searches_name_and_sku_case_insensitively` and `test_R6b_empty_search_and_five_result_limit`. | File: `tests/test_store.py` | Done when both fail for missing product search.
 - [x] 12 (R6; R6-a/b): Implement `store.find_products`. | File: `copilot/store.py` | Done when task 11 tests pass.
 - [x] 13 (R7, R8; R7-a, R8-a): Write `test_R7a_only_delivered_orders_qualify` and `test_R8a_sku_must_belong_to_order_case_insensitively`. | File: `tests/test_store.py` | Done when both fail for missing refund check.
-- [ ] 14 (R7, R8; R7-a, R8-a): Begin plain-Python `store.check_refund` with delivered-order and SKU-in-order checks. | File: `copilot/store.py` | Done when task 13 tests pass.
+- [x] 14 (R7, R8; R7-a, R8-a): Begin plain-Python `store.check_refund` with delivered-order and SKU-in-order checks. | File: `copilot/store.py` | Done when task 13 tests pass.
 - [ ] 15 (R9; R9-a/b): Write `test_R9a_normalizes_allowed_reason_spelling` and `test_R9b_rejects_unknown_reason`. | File: `tests/test_store.py` | Done when reason behavior fails.
 - [ ] 16 (R9; R9-a/b): Add the six allowed reasons and documented spelling normalization to `store.check_refund`. | File: `copilot/store.py` | Done when task 15 tests pass.
 - [ ] 17 (R10; R10-a): Write `test_R10a_all_reason_category_cells`, parameterized across all 24 outcomes. | File: `tests/test_store.py` | Done when the matrix has failing cases.

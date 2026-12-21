@@ -87,6 +87,26 @@ class Store:
                 break
         return matches
 
+    def check_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
+        """Check delivered-order and line membership before a refund is offered."""
+        canonical_id = normalize_order_id(order_id)
+        order = self._orders.get(canonical_id) if canonical_id is not None else None
+        if order is None:
+            return {"eligible": False, "amount": 0, "message": "Order not found."}
+        if order["status"] != "delivered":
+            return {"eligible": False, "amount": 0, "message": "Order is not delivered."}
+        line = next(
+            (item for item in order["items"] if item["sku"].casefold() == sku.casefold()),
+            None,
+        )
+        if line is None:
+            return {"eligible": False, "amount": 0, "message": "Item is not in this order."}
+        return {
+            "eligible": True,
+            "amount": line["qty"] * line["price"],
+            "message": "Eligible for refund.",
+        }
+
     def list_tickets(self) -> list[dict[str, Any]]:
         """Return this store's saved tickets."""
         return list(self._tickets)
