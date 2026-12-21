@@ -8,6 +8,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.uv-cache/
 
 # Logs from running the copilot
 logs/
