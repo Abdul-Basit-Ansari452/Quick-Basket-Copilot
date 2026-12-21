@@ -19,7 +19,7 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [x] 12 (R6; R6-a/b): Implement `store.find_products`. | File: `copilot/store.py` | Done when task 11 tests pass.
 - [x] 13 (R7, R8; R7-a, R8-a): Write `test_R7a_only_delivered_orders_qualify` and `test_R8a_sku_must_belong_to_order_case_insensitively`. | File: `tests/test_store.py` | Done when both fail for missing refund check.
 - [x] 14 (R7, R8; R7-a, R8-a): Begin plain-Python `store.check_refund` with delivered-order and SKU-in-order checks. | File: `copilot/store.py` | Done when task 13 tests pass.
-- [ ] 15 (R9; R9-a/b): Write `test_R9a_normalizes_allowed_reason_spelling` and `test_R9b_rejects_unknown_reason`. | File: `tests/test_store.py` | Done when reason behavior fails.
+- [x] 15 (R9; R9-a/b): Write `test_R9a_normalizes_allowed_reason_spelling` and `test_R9b_rejects_unknown_reason`. | File: `tests/test_store.py` | Done when reason behavior fails.
 - [ ] 16 (R9; R9-a/b): Add the six allowed reasons and documented spelling normalization to `store.check_refund`. | File: `copilot/store.py` | Done when task 15 tests pass.
 - [ ] 17 (R10; R10-a): Write `test_R10a_all_reason_category_cells`, parameterized across all 24 outcomes. | File: `tests/test_store.py` | Done when the matrix has failing cases.
 - [ ] 18 (R10; R10-a): Enforce the full reason/category matrix in `store.check_refund`. | File: `copilot/store.py` | Done when task 17 passes.
@@ -33,5 +33,5 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [ ] 26 (R15, R16, R18; R15-a/b, R16-a, R18-b): Implement `store.create_ticket` validation and `store.list_tickets`; verify completed store isolation. | File: `copilot/store.py` | Done when task 25 and `test_R18b_stores_do_not_share_state_or_ids` pass.
 - [ ] 27 (R17; R17-a): Write `test_R17a_ticket_ids_advance_only_on_success`. | File: `tests/test_store.py` | Done when the numbering assertion fails.
 - [ ] 28 (R17; R17-a): Number accepted tickets consecutively without consuming an ID on refusal. | File: `copilot/store.py` | Done when task 27 passes.
-- [ ] 29 (R1–R18): Run `uv run pytest`, confirm at least 18 store tests and all setup tests pass, and review every public signature and output against TECH-REQUIREMENTS.md section 4. | Files: `tests/test_store.py`, `copilot/store.py`, `copilot/safety.py` | Done when the suite is green and the contract matches.
+- [ ] 29 (R1–R18): Run `uv run pytest`; check the section 4 public contract. | Done when 18+ store tests and all setup tests pass.
 - [ ] 30 (R1–R18): Record final verification and request review; set the spec to Done only when the feature is accepted and merged under the project workflow. | Files: `specs/01-store-tools/spec.md`, `specs/01-store-tools/tasks.md` | Done when review and status reflect the actual outcome.
