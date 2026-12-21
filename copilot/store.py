@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from copilot.config import store_today
+from copilot.safety import mask_pii
 
 
 def normalize_order_id(text: str) -> str | None:
@@ -58,7 +59,7 @@ class Store:
             "customer_name": order["customer_name"],
             "phone": masked_phone,
             "area": order["area"],
-            "note": order["note"],
+            "note": mask_pii(order["note"]),
             "status": order["status"],
             "placed_on": order["placed_on"],
             "delivered_on": order["delivered_on"],

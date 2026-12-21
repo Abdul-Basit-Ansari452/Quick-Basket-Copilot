@@ -14,7 +14,7 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [x] 7 (R2; R2-a/b): Write `test_R2a_returns_complete_enriched_order` and `test_R2b_unknown_order_returns_none`. | File: `tests/test_store.py` | Done when both fail for missing lookup.
 - [x] 8 (R2; R2-a/b): Implement `store.get_order` with the exact fields and product-enriched item lines. | File: `copilot/store.py` | Done when task 7 tests pass.
 - [x] 9 (R3, R4; R3-a, R4-a/b): Write `test_R3a_masks_order_phone`, `test_R4a_masks_personal_data_in_notes`, and `test_R4b_instruction_like_note_is_data`. | File: `tests/test_store.py` | Done when privacy assertions fail.
-- [ ] 10 (R3, R4; R3-a, R4-a/b): Mask returned order phones and notes; leave instruction-like note text inert. | File: `copilot/store.py` | Done when task 9 tests pass.
+- [x] 10 (R3, R4; R3-a, R4-a/b): Mask returned order phones and notes; leave instruction-like note text inert. | File: `copilot/store.py` | Done when task 9 tests pass.
 - [ ] 11 (R6; R6-a/b): Write `test_R6a_searches_name_and_sku_case_insensitively` and `test_R6b_empty_search_and_five_result_limit`. | File: `tests/test_store.py` | Done when both fail for missing product search.
 - [ ] 12 (R6; R6-a/b): Implement `store.find_products`. | File: `copilot/store.py` | Done when task 11 tests pass.
 - [ ] 13 (R7, R8; R7-a, R8-a): Write `test_R7a_only_delivered_orders_qualify` and `test_R8a_sku_must_belong_to_order_case_insensitively`. | File: `tests/test_store.py` | Done when both fail for missing refund check.
