@@ -215,6 +215,32 @@ def test_R24b_cli_rejection_does_not_execute_refund(monkeypatch, capsys, tmp_pat
                    for record in records)
 
 
+def test_R24b_cli_approval_executes_eligible_refund(monkeypatch, capsys, tmp_path: Path) -> None:
+    model = FakeChatModel(replies=[
+        fake_tool_reply("issue_refund", {
+            "order_id": "QB-1001", "sku": "F-102", "reason": "damaged",
+        }),
+        AIMessage(content="Your approved refund is being processed."),
+    ])
+    monkeypatch.setattr(config, "get_model", lambda: model)
+    prepare_cli_cwd(monkeypatch, tmp_path)
+    output = run_cli(
+        monkeypatch, capsys, ["chat"],
+        ["Refund damaged milk", "approve", "Verified by staff", "exit"],
+    )
+    assert "approved refund" in output
+    model_history = " ".join(str(message.content) for message in model.received_messages[-1])
+    assert "RF-0001" in model_history
+    records = events(tmp_path / "logs" / "copilot.jsonl")
+    assert any(record["event"] == "approval" and record["decision"] == "approve"
+               and record["reason"] == "Verified by staff" for record in records)
+    assert any(record["event"] == "tool_call" and record["tool"] == "issue_refund"
+               and record["ok"] is True for record in records)
+    assert sum(record["event"] == "message_in" for record in records) == 1
+    assert sum(record["event"] == "message_out" for record in records) == 1
+    assert sum(record["event"] == "approval" for record in records) == 1
+
+
 def test_R28a_tool_exception_recovers_and_logs_safely(tmp_path: Path) -> None:
     class BrokenStore(Store):
         def get_order(self, order_id: str):

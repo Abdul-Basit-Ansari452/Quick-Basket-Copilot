@@ -117,6 +117,17 @@ def test_L4a_masks_nested_pii_before_message_truncation(tmp_path: Path) -> None:
         assert raw not in serialized
 
 
+def test_L4a_masks_personal_data_in_nested_field_names(tmp_path: Path) -> None:
+    path = tmp_path / "copilot.jsonl"
+    logs_module().log_event(
+        path, "tool_call", thread_id="chat-1", tool="create_ticket",
+        args={"Call 0300-1234567": "requested"}, ok=True, ms=1,
+    )
+    written = path.read_text(encoding="utf-8")
+    assert "0300-1234567" not in written
+    assert read_events(path)[0]["args"]["Call [PHONE]"] == "requested"
+
+
 def test_L4b_never_logs_api_key(tmp_path: Path, monkeypatch) -> None:
     key = "dummy-secret-for-test"
     monkeypatch.setenv("OPENAI_API_KEY", key)

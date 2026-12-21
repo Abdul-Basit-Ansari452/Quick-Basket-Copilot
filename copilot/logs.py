@@ -14,7 +14,10 @@ def _private(value: Any, key: str = "") -> Any:
     if key.casefold() in {"api_key", "openai_api_key"}:
         return "[REDACTED]"
     if isinstance(value, dict):
-        return {name: _private(item, str(name)) for name, item in value.items()}
+        return {
+            _private(str(name)): _private(item, str(name))
+            for name, item in value.items()
+        }
     if isinstance(value, (list, tuple)):
         return [_private(item) for item in value]
     if isinstance(value, str):

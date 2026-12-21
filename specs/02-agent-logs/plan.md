@@ -64,13 +64,14 @@ Apply `mask_pii` recursively to all string values in log fields, including dicti
 
 ## 6. Test plan
 
-Each test below uses a fake model or no model, fictional supplied data, and `tmp_path` for logs. Names include their criterion IDs. Write these failing tests before corresponding code. The 23 named tests exceed the required eight.
+Each test below uses a fake model or no model, fictional supplied data, and `tmp_path` for logs. Names include their criterion IDs. Write these failing tests before corresponding code. The 25 named tests exceed the required eight.
 
 | Test name | Checks criterion | Test file |
 |---|---|---|
 | `test_R24a_exact_five_tools_delegate_to_same_store` | R24-a | `tests/test_agent.py` |
 | `test_R24b_refund_waits_for_approval_and_rejection_does_not_pay` | R24-b | `tests/test_agent.py` |
 | `test_R24b_cli_rejection_does_not_execute_refund` | R24-b | `tests/test_agent.py` |
+| `test_R24b_cli_approval_executes_eligible_refund` | R24-b | `tests/test_agent.py` |
 | `test_R25a_prompt_contains_policies_and_tool_grounding` | R25-a | `tests/test_agent.py` |
 | `test_R25b_prompt_covers_language_scope_and_ticket` | R25-b | `tests/test_agent.py` |
 | `test_R26a_same_thread_remembers_prior_turn` | R26-a | `tests/test_agent.py` |
@@ -84,6 +85,7 @@ Each test below uses a fake model or no model, fictional supplied data, and `tmp
 | `test_L3a_feature_two_event_names_and_levels` | L3-a | `tests/test_logs.py` |
 | `test_L3b_later_guardrail_events_use_warning_schema` | L3-b | `tests/test_logs.py` |
 | `test_L4a_masks_nested_pii_before_message_truncation` | L4-a | `tests/test_logs.py` |
+| `test_L4a_masks_personal_data_in_nested_field_names` | L4-a | `tests/test_logs.py` |
 | `test_L4b_never_logs_api_key` | L4-b | `tests/test_logs.py` |
 | `test_L5a_tool_logs_masked_args_status_and_duration` | L5-a | `tests/test_agent.py` |
 | `test_L6a_approval_logs_decision_and_masked_reason` | L6-a | `tests/test_agent.py` |
