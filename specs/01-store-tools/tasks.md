@@ -27,7 +27,7 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [x] 20 (R11; R11-a/b): Add delivery-day-based date limits to `store.check_refund`. | File: `copilot/store.py` | Done when task 19 tests pass.
 - [x] 21 (R12; R12-a): Write `test_R12a_refunds_line_total_without_delivery_fee`. | File: `tests/test_store.py` | Done when the amount assertion fails.
 - [x] 22 (R12; R12-a): Return the selected line's quantity times price, excluding delivery fee. | File: `copilot/store.py` | Done when task 21 passes.
-- [ ] 23 (R13, R14; R13-a, R14-a/b/c): Write `test_R13a_refunds_each_item_line_once`, `test_R14a_issue_returns_first_refund_and_lists_it`, `test_R14b_refused_issue_does_not_consume_id`, and `test_R14c_issue_rechecks_eligibility`. | File: `tests/test_store.py` | Done when issue, duplicate and recheck assertions fail.
+- [x] 23 (R13, R14; R13-a, R14-a/b/c): Write `test_R13a_refunds_each_item_line_once`, `test_R14a_issue_returns_first_refund_and_lists_it`, `test_R14b_refused_issue_does_not_consume_id`, and `test_R14c_issue_rechecks_eligibility`. | File: `tests/test_store.py` | Done when issue, duplicate and recheck assertions fail.
 - [ ] 24 (R13, R14; R13-a, R14-a/b/c): Implement `store.issue_refund` and `store.list_refunds`; recheck all rules before mutation, prevent duplicate line refunds, and advance IDs only on success. | File: `copilot/store.py` | Done when task 23 tests pass.
 - [ ] 25 (R15, R16; R15-a/b, R16-a): Write `test_R15a_accepts_summary_boundaries_and_optional_order`, `test_R15b_rejects_invalid_summary_or_order`, and `test_R16a_accepts_only_named_categories_and_priorities`. | File: `tests/test_store.py` | Done when ticket validation assertions fail.
 - [ ] 26 (R15, R16, R18; R15-a/b, R16-a, R18-b): Implement `store.create_ticket` validation and `store.list_tickets`; verify completed store isolation. | File: `copilot/store.py` | Done when task 25 and `test_R18b_stores_do_not_share_state_or_ids` pass.
@@ -35,3 +35,5 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [ ] 28 (R17; R17-a): Number accepted tickets consecutively without consuming an ID on refusal. | File: `copilot/store.py` | Done when task 27 passes.
 - [ ] 29 (R1–R18): Run `uv run pytest`; check the section 4 public contract. | Done when 18+ store tests and all setup tests pass.
 - [ ] 30 (R1–R18): Record final verification and request review; set the spec to Done only when the feature is accepted and merged under the project workflow. | Files: `specs/01-store-tools/spec.md`, `specs/01-store-tools/tasks.md` | Done when review and status reflect the actual outcome.
+
+
