@@ -1,0 +1,182 @@
+"""LangChain support agent using one supplied QuickBasket store."""
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from time import perf_counter
+from typing import Any
+
+from langchain.agents import create_agent
+from langchain.agents.middleware import AgentMiddleware, HumanInTheLoopMiddleware, ToolCallRequest
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.tools import BaseTool, tool
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.config import get_config
+
+from copilot.logs import log_event
+from copilot.store import Store
+
+
+TOOL_NAMES = [
+    "get_order", "find_products", "check_refund", "issue_refund", "create_ticket",
+]
+
+
+class _ApprovalLoggingMiddleware(HumanInTheLoopMiddleware):
+    """Record each human refund decision after HITL accepts it."""
+
+    def __init__(self, log_path: str | Path) -> None:
+        super().__init__(
+            interrupt_on={"issue_refund": {"allowed_decisions": ["approve", "reject"]}},
+        )
+        self.log_path = log_path
+
+    def _process_decision(
+        self, decision: dict[str, Any], tool_call: dict[str, Any], config: Any,
+    ) -> tuple[Any, Any]:
+        result = super()._process_decision(decision, tool_call, config)
+        log_event(
+            self.log_path,
+            "approval",
+            thread_id=get_config().get("configurable", {}).get("thread_id"),
+            tool=tool_call["name"],
+            decision=decision["type"],
+            reason=decision.get("message", ""),
+        )
+        return result
+
+
+class _ToolActivityMiddleware(AgentMiddleware):
+    """Time every tool and give the model a safe response on failure."""
+
+    def __init__(self, log_path: str | Path) -> None:
+        super().__init__()
+        self.log_path = log_path
+
+    def wrap_tool_call(
+        self, request: ToolCallRequest, handler: Callable[[ToolCallRequest], Any],
+    ) -> Any:
+        name = request.tool_call["name"]
+        thread_id = request.runtime.config.get("configurable", {}).get("thread_id")
+        started = perf_counter()
+        try:
+            result = handler(request)
+            ok = not (isinstance(result, ToolMessage) and result.status == "error")
+        except Exception:
+            ok = False
+            log_event(
+                self.log_path, "error", level="ERROR", thread_id=thread_id,
+                where=f"tool:{name}", error="Tool execution failed.",
+            )
+            result = ToolMessage(
+                content="Sorry, that tool failed. I can create a ticket for staff to help.",
+                tool_call_id=request.tool_call["id"],
+                name=name,
+                status="error",
+            )
+        log_event(
+            self.log_path, "tool_call", thread_id=thread_id,
+            tool=name, args=request.tool_call["args"], ok=ok,
+            ms=max(0, round((perf_counter() - started) * 1000)),
+        )
+        return result
+
+
+class _TurnLoggingMiddleware(AgentMiddleware):
+    """Log one incoming customer message and one completed reply per turn."""
+
+    def __init__(self, log_path: str | Path) -> None:
+        super().__init__()
+        self.log_path = log_path
+
+    def before_agent(self, state: dict[str, Any], runtime: Any) -> None:
+        del runtime
+        messages = state.get("messages", [])
+        if messages and isinstance(messages[-1], HumanMessage):
+            text = str(messages[-1].content)
+            log_event(
+                self.log_path, "message_in",
+                thread_id=get_config().get("configurable", {}).get("thread_id"),
+                text=text, chars=len(text),
+            )
+
+    def after_agent(self, state: dict[str, Any], runtime: Any) -> None:
+        del runtime
+        messages = state.get("messages", [])
+        if messages and isinstance(messages[-1], AIMessage):
+            log_event(
+                self.log_path, "message_out",
+                thread_id=get_config().get("configurable", {}).get("thread_id"),
+                text=str(messages[-1].content),
+            )
+
+
+def _system_prompt() -> str:
+    """Read store policies and state the required support behavior."""
+    policies = (Path(__file__).resolve().parents[1] / "data" / "policies.md").read_text(
+        encoding="utf-8",
+    )
+    return (
+        "You are QuickBasket's Karachi support copilot.\n"
+        "Use tools for every order fact; never invent order status, items, dates, or prices.\n"
+        "Call check_refund before promising a refund; staff must approve issue_refund.\n"
+        "Reply in the customer's language: English, Urdu, or Roman Urdu.\n"
+        "Discuss only QuickBasket. Create a ticket when you cannot solve a problem.\n"
+        "Store policies:\n" + policies
+    )
+
+
+def _store_tools(store: Store) -> list[BaseTool]:
+    """Bind documented support actions to this store instance."""
+
+    @tool
+    def get_order(order_id: str) -> str:
+        """Look up an order by customer order ID; use for any order fact."""
+        result = store.get_order(order_id)
+        return json.dumps(result) if result is not None else "not found"
+
+    @tool
+    def find_products(query: str) -> str:
+        """Search supplied products by name or SKU text for availability and price."""
+        return json.dumps(store.find_products(query))
+
+    @tool
+    def check_refund(order_id: str, sku: str, reason: str) -> str:
+        """Check refund eligibility and amount for an order, item SKU, and reason."""
+        return json.dumps(store.check_refund(order_id, sku, reason))
+
+    @tool
+    def issue_refund(order_id: str, sku: str, reason: str) -> str:
+        """Issue one item-line refund after staff approval and store revalidation."""
+        return json.dumps(store.issue_refund(order_id, sku, reason))
+
+    @tool
+    def create_ticket(
+        summary: str, category: str, priority: str, order_id: str | None = None,
+    ) -> str:
+        """Create a staff ticket with summary, category, priority, and optional order ID."""
+        return json.dumps(store.create_ticket(summary, category, priority, order_id))
+
+    return [get_order, find_products, check_refund, issue_refund, create_ticket]
+
+
+def build_agent(
+    model: BaseChatModel,
+    store: Store,
+    checkpointer: Any = None,
+    log_path: str | Path = "logs/copilot.jsonl",
+) -> Any:
+    """Build a support agent with the passed model and per-agent conversation state."""
+    thread_memory = checkpointer if checkpointer is not None else InMemorySaver()
+    return create_agent(
+        model=model,
+        tools=_store_tools(store),
+        system_prompt=_system_prompt(),
+        checkpointer=thread_memory,
+        middleware=[
+            _TurnLoggingMiddleware(log_path),
+            _ApprovalLoggingMiddleware(log_path),
+            _ToolActivityMiddleware(log_path),
+        ],
+    )
