@@ -1,12 +1,12 @@
 # Tasks: Guardrails and evaluations
 
 - Plan: `specs/03-guardrails/plan.md`
-- Status: Planned; implementation awaits approval
+- Status: Implementation in progress
 
 Work sequentially, with each criterion test written before its implementation. Run `uv run pytest` after each implementation task; mark it complete only when its criterion tests and the full offline suite pass. Use fake models in automated tests. Preserve Feature 1/2 contracts and all supplied datasets. The real evaluation run is deferred until every implementation/test task is complete.
 
-- [ ] **1 (G1-a, G2-a):** Write `test_G1a_input_reason_order_and_boundaries` and `test_G2a_all_phrases_match_case_and_extra_spaces`; observe expected failures. | `tests/test_guardrails.py`
-- [ ] **2 (G1-a, G2-a):** Implement `check_input(text)` with empty, >1,000 chars, and all 20 normalized phrases in required order. | `copilot/safety.py` | Done when task 1 passes.
+- [x] **1 (G1-a, G2-a):** Existing RED tests `test_G1a_input_reason_order_and_boundaries` and `test_G2a_all_phrases_match_case_and_extra_spaces` verified. | `tests/test_guardrails.py`
+- [x] **2 (G1-a, G2-a):** Implement `check_input(text)` with empty, >1,000 chars, and all 21 normalized phrases in required order. | `copilot/safety.py` | Done: both focused tests pass.
 - [ ] **3 (G1-b, G3-a):** Write `test_G1b_blocked_input_never_reaches_fake_model` and `test_G3a_exact_refusal_and_masked_warning_log`. | `tests/test_guardrails.py`
 - [ ] **4 (G1-b, G3-a):** Add pre-model input middleware, exact G3 response, and masked `guardrail_blocked` WARNING event. | `copilot/agent.py` | Done when task 3 passes.
 - [ ] **5 (G4-a, G4-b):** Write `test_G4a_third_block_creates_one_flag_ticket` and `test_G4b_flag_is_once_per_thread_and_threads_isolate`. | `tests/test_guardrails.py`
