@@ -9,13 +9,39 @@ from langchain.agents.middleware import HumanInTheLoopMiddleware
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import BaseTool, tool
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.config import get_config
 
+from copilot.logs import log_event
 from copilot.store import Store
 
 
 TOOL_NAMES = [
     "get_order", "find_products", "check_refund", "issue_refund", "create_ticket",
 ]
+
+
+class _ApprovalLoggingMiddleware(HumanInTheLoopMiddleware):
+    """Record each human refund decision after HITL accepts it."""
+
+    def __init__(self, log_path: str | Path) -> None:
+        super().__init__(
+            interrupt_on={"issue_refund": {"allowed_decisions": ["approve", "reject"]}},
+        )
+        self.log_path = log_path
+
+    def _process_decision(
+        self, decision: dict[str, Any], tool_call: dict[str, Any], config: Any,
+    ) -> tuple[Any, Any]:
+        result = super()._process_decision(decision, tool_call, config)
+        log_event(
+            self.log_path,
+            "approval",
+            thread_id=get_config().get("configurable", {}).get("thread_id"),
+            tool=tool_call["name"],
+            decision=decision["type"],
+            reason=decision.get("message", ""),
+        )
+        return result
 
 
 def _system_prompt() -> str:
@@ -74,14 +100,11 @@ def build_agent(
     log_path: str | Path = "logs/copilot.jsonl",
 ) -> Any:
     """Build a support agent with the passed model and per-agent conversation state."""
-    del log_path  # Logging is connected in its dedicated implementation task.
     thread_memory = checkpointer if checkpointer is not None else InMemorySaver()
     return create_agent(
         model=model,
         tools=_store_tools(store),
         system_prompt=_system_prompt(),
         checkpointer=thread_memory,
-        middleware=[HumanInTheLoopMiddleware(
-            interrupt_on={"issue_refund": {"allowed_decisions": ["approve", "reject"]}},
-        )],
+        middleware=[_ApprovalLoggingMiddleware(log_path)],
     )
