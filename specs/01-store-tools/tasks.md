@@ -5,7 +5,7 @@
 
 Follow each test task with its implementation task. Each task is intended to take 30 minutes or less. Test names and criterion mapping are specified in the plan. Do not edit the supplied data.
 
-- [ ] 1 (R5; R5-a/b/c): Write `test_R5a_masks_all_phone_formats`, `test_R5b_masks_cnic_email_and_card_formats`, and `test_R5c_preserves_other_text`. | File: `tests/test_store.py` | Done when all three fail for the missing privacy function.
+- [x] 1 (R5; R5-a/b/c): Write `test_R5a_masks_all_phone_formats`, `test_R5b_masks_cnic_email_and_card_formats`, and `test_R5c_preserves_other_text`. | File: `tests/test_store.py` | Done when all three fail for the missing privacy function.
 - [ ] 2 (R5; R5-a/b/c): Implement `mask_pii(text)` with the exact labels and text preservation. | File: `copilot/safety.py` | Done when task 1 tests pass.
 - [ ] 3 (R1; R1-a/b): Write `test_R1a_normalizes_documented_forms` and `test_R1b_rejects_other_order_id_shapes`. | File: `tests/test_store.py` | Done when both fail for the missing normalizer.
 - [ ] 4 (R1; R1-a/b): Implement `normalize_order_id(text)`. | File: `copilot/store.py` | Done when task 3 tests pass.
