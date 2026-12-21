@@ -107,6 +107,17 @@ class Store:
         }
         if normalized_reason not in allowed_reasons:
             return {"eligible": False, "amount": 0, "message": "Refund reason is not allowed."}
+        allowed_categories = {
+            "damaged": {"fresh", "grocery", "household", "electronics"},
+            "wrong_item": {"fresh", "grocery", "household", "electronics"},
+            "missing": {"fresh", "grocery", "household", "electronics"},
+            "expired": {"fresh", "grocery"},
+            "not_working": {"electronics"},
+            "changed_mind": {"grocery", "household"},
+        }
+        category = self._products[line["sku"]]["category"]
+        if category not in allowed_categories[normalized_reason]:
+            return {"eligible": False, "amount": 0, "message": "Reason does not apply to this item."}
         return {
             "eligible": True,
             "amount": line["qty"] * line["price"],
