@@ -1,7 +1,7 @@
 """Feature 1 acceptance tests for CLIENT-BRIEF.md R1 through R18.
 
-These tests intentionally fail until copilot.store and copilot.safety exist.
-The imports live in fixtures so every criterion remains visible to pytest.
+The imports live in fixtures so every criterion remains visible to pytest
+if an implementation module is temporarily missing during TDD.
 """
 
 from importlib import import_module

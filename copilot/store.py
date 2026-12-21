@@ -89,7 +89,7 @@ class Store:
         return matches
 
     def check_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
-        """Check delivered-order and line membership before a refund is offered."""
+        """Check every refund rule before a refund is offered."""
         canonical_id = normalize_order_id(order_id)
         order = self._orders.get(canonical_id) if canonical_id is not None else None
         if order is None:

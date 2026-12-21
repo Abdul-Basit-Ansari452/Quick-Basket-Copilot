@@ -47,7 +47,7 @@ Refund checking shares one plain-Python eligibility path used again by `issue_re
 None in Feature 1. Staff chat and model-facing tools are Feature 2. Staff approval is added around `issue_refund` in that later agent layer; the store method still independently enforces money rules.
 
 ## 6. Test plan
-Every row is a future test in `tests/test_store.py`. Parameterized rows check every listed form or matrix cell, while retaining one test name per criterion.
+Every row maps to a test in `tests/test_store.py`. Parameterized rows check every listed form or matrix cell, while retaining one test name per criterion.
 
 | Test name | Criterion | Rules |
 |---|---|---|
