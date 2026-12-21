@@ -23,7 +23,7 @@ Follow each test task with its implementation task. Each task is intended to tak
 - [x] 16 (R9; R9-a/b): Add the six allowed reasons and documented spelling normalization to `store.check_refund`. | File: `copilot/store.py` | Done when task 15 tests pass.
 - [x] 17 (R10; R10-a): Write `test_R10a_all_reason_category_cells`, parameterized across all 24 outcomes. | File: `tests/test_store.py` | Done when the matrix has failing cases.
 - [x] 18 (R10; R10-a): Enforce the full reason/category matrix in `store.check_refund`. | File: `copilot/store.py` | Done when task 17 passes.
-- [ ] 19 (R11; R11-a/b): Write `test_R11a_fresh_day_one_and_day_two` and `test_R11b_nonfresh_day_seven_and_day_eight`. | File: `tests/test_store.py` | Done when boundary behavior fails.
+- [x] 19 (R11; R11-a/b): Write `test_R11a_fresh_day_one_and_day_two` and `test_R11b_nonfresh_day_seven_and_day_eight`. | File: `tests/test_store.py` | Done when boundary behavior fails.
 - [ ] 20 (R11; R11-a/b): Add delivery-day-based date limits to `store.check_refund`. | File: `copilot/store.py` | Done when task 19 tests pass.
 - [ ] 21 (R12; R12-a): Write `test_R12a_refunds_line_total_without_delivery_fee`. | File: `tests/test_store.py` | Done when the amount assertion fails.
 - [ ] 22 (R12; R12-a): Return the selected line's quantity times price, excluding delivery fee. | File: `copilot/store.py` | Done when task 21 passes.
