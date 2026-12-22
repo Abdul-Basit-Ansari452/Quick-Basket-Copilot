@@ -199,8 +199,8 @@ def test_API08_get_tickets_returns_masked_store_records(tmp_path: Path) -> None:
     app.state.store.create_ticket("Call 0300-1234567 about order", "complaint", "high", "QB-1001")
     expected_summary = mask_pii("Call 0300-1234567 about order")
     with TestClient(app) as client:
-        response = client.get("/tickets")
         before = list(app.state.store.list_tickets())
+        response = client.get("/tickets")
         assert response.status_code == 200
         assert response.json()[0]["summary"] == expected_summary
         assert "0300-1234567" not in response.text
@@ -212,8 +212,8 @@ def test_API09_get_refunds_returns_store_records(tmp_path: Path) -> None:
     app = make_app(model, tmp_path)
     app.state.store.issue_refund("QB-1001", "G-201", "damaged")
     with TestClient(app) as client:
-        response = client.get("/refunds")
         before = list(app.state.store.list_refunds())
+        response = client.get("/refunds")
         assert response.status_code == 200
         assert response.json() == before
         assert len(app.state.store.list_refunds()) == 1

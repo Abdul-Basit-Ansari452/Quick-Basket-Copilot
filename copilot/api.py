@@ -248,11 +248,16 @@ def create_app(
 
     @application.get("/tickets", response_model=list[TicketResponse])
     def tickets() -> list[TicketResponse]:
-        raise HTTPException(status_code=501, detail="Ticket endpoint is not implemented yet.")
+        """Return the app Store's existing tickets with summaries privacy-masked."""
+        return [
+            TicketResponse(**{**ticket, "summary": mask_pii(ticket["summary"])})
+            for ticket in application.state.store.list_tickets()
+        ]
 
     @application.get("/refunds", response_model=list[RefundResponse])
     def refunds() -> list[RefundResponse]:
-        raise HTTPException(status_code=501, detail="Refund endpoint is not implemented yet.")
+        """Return existing refund records without issuing or changing refunds."""
+        return [RefundResponse(**refund) for refund in application.state.store.list_refunds()]
 
     @application.get("/logs/summary", response_model=LogSummaryResponse)
     def log_summary() -> LogSummaryResponse:
