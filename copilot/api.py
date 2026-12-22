@@ -5,11 +5,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
+from langchain_core.messages import AIMessage
 from pydantic import BaseModel, ConfigDict
 from langgraph.checkpoint.memory import InMemorySaver
 
 from copilot.agent import build_agent
 from copilot.config import get_model
+from copilot.logs import log_event
 from copilot.store import Store
 
 
@@ -119,8 +121,39 @@ def create_app(
         _build_resources(application, model)
 
     @application.post("/chat", response_model=ChatResponse)
-    def chat(_request: ChatRequest) -> ChatResponse:
-        raise HTTPException(status_code=501, detail="Chat endpoint is not implemented yet.")
+    def chat(request: ChatRequest) -> ChatResponse:
+        """Run one agent turn with history isolated by the supplied thread ID."""
+        try:
+            result = application.state.agent.invoke(
+                {"messages": [{"role": "user", "content": request.message}]},
+                config={"configurable": {"thread_id": request.thread_id}},
+            )
+            messages = result.get("messages", [])
+            reply = next(
+                (str(message.content) for message in reversed(messages)
+                 if isinstance(message, AIMessage)),
+                "",
+            )
+            if result.get("__interrupt__"):
+                raise HTTPException(status_code=409, detail="Refund approval handling is unavailable.")
+            return ChatResponse(
+                thread_id=request.thread_id,
+                status="completed",
+                reply=reply,
+                approval=None,
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            log_event(
+                application.state.log_path,
+                "error",
+                level="ERROR",
+                thread_id=request.thread_id,
+                where="api_chat",
+                error="Agent request failed.",
+            )
+            raise HTTPException(status_code=500, detail="The support request could not be completed.") from exc
 
     @application.post("/approve", response_model=ChatResponse)
     def approve(_request: ApproveRequest) -> ChatResponse:
