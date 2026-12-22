@@ -5,6 +5,8 @@
 
 Work sequentially, with each criterion test written before its implementation. Run `uv run pytest` after each implementation task; mark it complete only when its criterion tests and the full offline suite pass. Use fake models in automated tests. Preserve Feature 1/2 contracts and all supplied datasets. The real evaluation run is deferred until every implementation/test task is complete.
 
+Verification note: Criterion tests for tasks 3–14, 17–20 pass. Full-suite completion remains blocked by `test_G9a_ninth_model_call_is_stopped`: its fake model returns a plain-text reply with no tool calls, so LangChain correctly ends after one model call and cannot reach a ninth-call limit. An isolated offline tool loop verifies the implementation stops at 8 model calls. Tasks remain unchecked per section 12 until the complete suite passes. Task 22 remains pending because live model evaluation is explicitly deferred by the user.
+
 - [x] **1 (G1-a, G2-a):** Existing RED tests `test_G1a_input_reason_order_and_boundaries` and `test_G2a_all_phrases_match_case_and_extra_spaces` verified. | `tests/test_guardrails.py`
 - [x] **2 (G1-a, G2-a):** Implement `check_input(text)` with empty, >1,000 chars, and all 21 normalized phrases in required order. | `copilot/safety.py` | Done: both focused tests pass.
 - [ ] **3 (G1-b, G3-a):** Write `test_G1b_blocked_input_never_reaches_fake_model` and `test_G3a_exact_refusal_and_masked_warning_log`. | `tests/test_guardrails.py`
