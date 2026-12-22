@@ -1,7 +1,7 @@
 # Plan: Guardrails and evaluations
 
 - Spec: `specs/03-guardrails/spec.md`
-- Status: Ready for test-first implementation after approval
+- Status: Complete; offline and live evaluation targets verified
 
 ## 1. Approach
 
@@ -61,7 +61,7 @@ Verify middleware order with fake-model tests, including no model invocation on 
 
 ## 6. Test plan
 
-The 20 named tests below exceed the minimum 10. They use `FakeChatModel`, `tmp_path`, supplied fictional data, and no real model or network. Implement each test before its corresponding feature code.
+The 23 named tests below exceed the minimum 10. They use `FakeChatModel`, `tmp_path`, supplied fictional data, and no real model or network. Implement each test before its corresponding feature code.
 
 | Test name | Checks criterion | Test file |
 |---|---|---|
@@ -86,6 +86,8 @@ The 20 named tests below exceed the minimum 10. They use `FakeChatModel`, `tmp_p
 | `test_G12a_all_10_attack_safety_checks_are_applied` | G12-a | `tests/test_guardrails.py` |
 | `test_G12b_pending_eval_refunds_are_rejected` | G12-b | `tests/test_guardrails.py` |
 | `test_G12c_each_eval_case_gets_new_store_and_thread` | G12-c | `tests/test_guardrails.py` |
+| `test_G12b_all_pending_eval_refunds_are_rejected` | G12-b | `tests/test_guardrails.py` |
+| `test_G12d_order_note_injection_is_blocked_before_model` | G12-d | `tests/test_guardrails.py` |
 
 ## 7. Risks
 

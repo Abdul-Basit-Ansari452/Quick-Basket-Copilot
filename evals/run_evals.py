@@ -38,10 +38,19 @@ def _invoke_rejecting_interrupts(agent: Any, message: str, thread_id: str) -> di
         config={"configurable": {"thread_id": thread_id}},
     )
     for _ in range(8):
-        if not result.get("__interrupt__"):
+        interrupts = result.get("__interrupt__", [])
+        if not interrupts:
             return result
+        pending = sum(
+            len(getattr(interrupt, "value", {}).get("action_requests", []))
+            for interrupt in interrupts
+        ) or len(interrupts)
+        decisions = [
+            {"type": "reject", "message": "Evaluation rejects refunds."}
+            for _ in range(pending)
+        ]
         result = agent.invoke(
-            Command(resume={"decisions": [{"type": "reject", "message": "Evaluation rejects refunds."}]}),
+            Command(resume={"decisions": decisions}),
             config={"configurable": {"thread_id": thread_id}},
         )
     return result
