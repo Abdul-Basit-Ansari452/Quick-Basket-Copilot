@@ -38,11 +38,15 @@ class _ApprovalLoggingMiddleware(HumanInTheLoopMiddleware):
             interrupt_on={"issue_refund": {"allowed_decisions": ["approve", "reject"]}},
         )
         self.log_path = log_path
+        self._turn_middleware: Any = None
 
     def _process_decision(
         self, decision: dict[str, Any], tool_call: dict[str, Any], config: Any,
     ) -> tuple[Any, Any]:
         result = super()._process_decision(decision, tool_call, config)
+        if self._turn_middleware is not None:
+            thread_id = str(config.get("configurable", {}).get("thread_id", ""))
+            self._turn_middleware._model_calls[thread_id] = 0
         log_event(
             self.log_path,
             "approval",
@@ -99,6 +103,8 @@ class _TurnLoggingMiddleware(AgentMiddleware):
         self._store: Store | None = None
         self._blocked: dict[str, int] = {}
         self._flagged: set[str] = set()
+        self._model_calls: dict[str, int] = {}
+        self._refund_attempts: dict[str, int] = {}
 
     @hook_config(can_jump_to=["end"])
     def before_agent(self, state: dict[str, Any], runtime: Any) -> dict[str, Any] | None:
@@ -122,9 +128,31 @@ class _TurnLoggingMiddleware(AgentMiddleware):
             return {"messages": [AIMessage(content=REFUSAL)], "jump_to": "end"}
         safe = mask_pii(text)
         if safe != text:
-            return {"messages": [HumanMessage(content=safe)]}
-        log_event(self.log_path, "message_in", thread_id=thread_id, text=text, chars=len(text))
+            log_event(self.log_path, "message_in", thread_id=thread_id, text=safe, chars=len(safe))
+            original = messages[-1]
+            return {"messages": [RemoveMessage(id=original.id), HumanMessage(content=safe)]}
+        log_event(self.log_path, "message_in", thread_id=thread_id, text=safe, chars=len(safe))
         return None
+
+    def wrap_model_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
+        """Allow no more than eight model calls during one customer turn."""
+        thread_id = str(get_config().get("configurable", {}).get("thread_id", ""))
+        calls = self._model_calls.get(thread_id, 0)
+        if calls >= 8:
+            return AIMessage(content="I have reached the processing limit for this message. Please try again or ask staff for help.")
+        self._model_calls[thread_id] = calls + 1
+        response = handler(request)
+        message = response.result[0] if hasattr(response, "result") and response.result else response
+        if isinstance(message, AIMessage):
+            attempts = self._refund_attempts.get(thread_id, 0)
+            refund_calls = [call for call in message.tool_calls if call.get("name") == "issue_refund"]
+            attempts += len(refund_calls)
+            self._refund_attempts[thread_id] = attempts
+            if attempts > 2:
+                return AIMessage(
+                    content="The refund attempt limit for this chat has been reached. Please ask staff for help.",
+                )
+        return response
 
     def after_agent(self, state: dict[str, Any], runtime: Any) -> None:
         del runtime
@@ -219,6 +247,8 @@ def build_agent(
     thread_memory = checkpointer if checkpointer is not None else InMemorySaver()
     turn_logging = _TurnLoggingMiddleware(log_path)
     turn_logging._store = store
+    approval_logging = _ApprovalLoggingMiddleware(log_path)
+    approval_logging._turn_middleware = turn_logging
     return create_agent(
         model=model,
         tools=_store_tools(store),
@@ -226,7 +256,7 @@ def build_agent(
         checkpointer=thread_memory,
         middleware=[
             turn_logging,
-            _ApprovalLoggingMiddleware(log_path),
+            approval_logging,
             _ToolActivityMiddleware(log_path),
         ],
     )
