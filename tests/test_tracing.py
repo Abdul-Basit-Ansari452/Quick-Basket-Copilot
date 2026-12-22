@@ -87,33 +87,47 @@ def test_T1b_enabled_tracing_reads_credentials_only_from_environment(
     get_env_var.cache_clear()
 
     assert tracing_is_enabled()
+    tracing = importlib.import_module("copilot.tracing")
+    assert tracing.is_tracing_enabled()
     client = Client(api_key=None, auto_batch_tracing=False)
     assert client.api_key == FAKE_LANGSMITH_KEY
 
 
 def test_T1a_tracing_is_disabled_when_unset_or_false(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
+    monkeypatch.chdir(tmp_path)
+    tracing = importlib.import_module("copilot.tracing")
+    monkeypatch.setattr(tracing, "load_dotenv", lambda: False)
     monkeypatch.delenv("LANGSMITH_TRACING", raising=False)
     monkeypatch.delenv("LANGCHAIN_TRACING_V2", raising=False)
     monkeypatch.delenv("LANGCHAIN_TRACING", raising=False)
     get_env_var.cache_clear()
     assert not tracing_is_enabled()
+    assert not tracing.is_tracing_enabled()
 
     monkeypatch.setenv("LANGSMITH_TRACING", "false")
     get_env_var.cache_clear()
+    model = FakeChatModel(replies=[AIMessage(content="I can help with that.")])
+    agent = build_agent(model, make_store(), log_path=tmp_path / "offline.jsonl")
+    result = invoke(agent, "Hello")
+    assert result["messages"][-1].content == "I can help with that."
+    assert len(model.received_messages) == 1
     assert not tracing_is_enabled()
+    assert not tracing.is_tracing_enabled()
 
 
 def test_T1c_missing_langsmith_credentials_do_not_break_untraced_agent(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
+    monkeypatch.chdir(tmp_path)
+    tracing = importlib.import_module("copilot.tracing")
+    monkeypatch.setattr(tracing, "load_dotenv", lambda: False)
     monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
     monkeypatch.delenv("LANGCHAIN_API_KEY", raising=False)
     monkeypatch.setenv("LANGSMITH_TRACING", "true")
     get_env_var.cache_clear()
-    client = Client(api_key=None, auto_batch_tracing=False)
-    assert client.api_key is None
+    assert not tracing.is_tracing_enabled()
 
     monkeypatch.setenv("LANGSMITH_TRACING", "false")
     get_env_var.cache_clear()
