@@ -2,14 +2,15 @@
 
 - Spec: `specs/06-frontend/spec.md`
 - Plan: `specs/06-frontend/plan.md`
-- Status: Draft; planning only, no frontend code or tests
+- Status: Setup complete; RED acceptance tests in progress
 
 Follow SDD/TDD in sequence. Write and run the named failing criterion tests before implementing each behavior. Use mocked FastAPI fetch contracts for automated tests; no real model/API calls. Preserve the existing Python backend, its business rules, guardrails, privacy, and approval gate. Keep staff controls separate from customer chat. Do not use fabricated dashboard records or counters.
 
 ## Sequential tasks
 
-- [ ] **1 (API and deployment prerequisite):** Recheck `copilot/api.py` and all five response contracts; document that pending approvals have no enumeration endpoint and tickets/refunds have no status fields. Confirm frontend/backend origins and obtain approval for the minimal CORS or same-origin arrangement before browser requests. Do not implement an unapproved proxy/API change. | `specs/06-frontend/spec.md`, `specs/06-frontend/plan.md`
-- [ ] **2 (frontend setup):** Initialize only `frontend/` as a Next.js App Router TypeScript app with Tailwind CSS, shadcn/ui conventions, Lucide React, strict typing, and minimal test/lint/typecheck/build tooling. Configure the FastAPI base URL as a public URL only; add no secret. Preserve the root Python project. | `frontend/` configuration
+
+- [x] **1 (API and deployment prerequisite):** Recheck `copilot/api.py` and all five response contracts; document that pending approvals have no enumeration endpoint and tickets/refunds have no status fields. Confirm frontend/backend origins and obtain approval for the minimal CORS or same-origin arrangement before browser requests. Do not implement an unapproved proxy/API change. Contract review is complete; direct browser integration remains blocked on resolving CORS/origin. | `specs/06-frontend/spec.md`, `specs/06-frontend/plan.md`
+- [x] **2 (frontend setup):** Initialize only `frontend/` as a Next.js App Router TypeScript app with Tailwind CSS, shadcn/ui, Lucide React, strict typing, Vitest/jsdom/Testing Library, and lint/typecheck/build scripts. Configure the FastAPI base URL as a public URL only; add no secret. Preserve the root Python project. | `frontend/` configuration
 - [ ] **3 (API types/client, RED):** Add named mocked-fetch tests for all five API calls, exact request/response union shapes, safe HTTP/network errors, and no credential exposure. Then implement typed API client and contract types using the existing API only. | `frontend/lib/api.ts`, `frontend/lib/types.ts`, frontend tests
 - [ ] **4 (accessible design system):** Add consistent responsive shell, colors, typography, spacing, buttons, cards, inputs, badges, alerts, skeletons, tables, and accessible sidebar/mobile navigation from shadcn/ui patterns and Lucide icons. | `frontend/components/`, `frontend/app/globals.css`
 - [ ] **5 (customer chat, RED then implementation):** Add tests for new/current thread behavior, request reuse of `thread_id`, completed replies, loading, error, retry/draft behavior, and status-only approval response. Implement customer chat page with message bubbles, input/send, new chat, typing indicator, and no approval/rejection controls or approval details. | `frontend/app/chat/`, `frontend/components/chat*`, frontend tests

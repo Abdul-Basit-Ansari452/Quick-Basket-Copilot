@@ -42,15 +42,17 @@ The current FastAPI app defines no CORS middleware. A normal Next.js development
 8. **Responsive/accessibility review:** test keyboard, screen-reader labels/live status, focus, contrast, narrow screens, staff warning, and customer/staff separation.
 9. **Verification:** run frontend unit/component tests, lint/typecheck, production build, and the existing `uv run pytest` backend regression suite. Inspect bundles and requests for secrets, ensure datasets/backend contracts unchanged, update tasks, review diff/status, and create one commit per task as required by project instructions.
 
-## 5. Verification commands (to establish during setup)
+## 5. Verification commands
 
-Expected frontend commands after setup (exact package manager scripts must be recorded by the setup task):
+Frontend setup uses npm, Vitest 5 with jsdom and Testing Library, ESLint, TypeScript, and Next.js App Router. Run:
 
-```text
-frontend package-manager test
-frontend package-manager lint
-frontend package-manager typecheck
-frontend package-manager build
+```powershell
+cd frontend
+npm test
+npm run lint
+npm run typecheck
+npm run build
+cd ..
 uv run pytest
 ```
 
