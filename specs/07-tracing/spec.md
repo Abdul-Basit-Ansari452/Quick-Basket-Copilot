@@ -1,7 +1,7 @@
 # Spec: LangSmith Tracing
 
 - Feature: Phase 1 Bonus 5 — LangSmith Tracing
-- Status: Draft; implementation and privacy behavior await approval
+- Status: Implemented; offline suite passed; live LangSmith trace and screenshot verification remain manual
 
 ## 1. Goal
 

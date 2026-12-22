@@ -1,7 +1,7 @@
 # Plan: LangSmith Tracing
 
 - Spec: `specs/07-tracing/spec.md`
-- Status: Proposed; no application code or tests have been written
+- Status: Implemented; all 207 offline Python tests pass; live LangSmith trace and screenshot verification remain manual
 
 ## 1. Approach
 

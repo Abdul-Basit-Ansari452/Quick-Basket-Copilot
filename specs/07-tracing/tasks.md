@@ -2,7 +2,7 @@
 
 - Spec: `specs/07-tracing/spec.md`
 - Plan: `specs/07-tracing/plan.md`
-- Status: Implementation complete; offline verification and manual live proof remain
+- Status: Implementation complete; all 207 offline tests pass; manual live proof remains
 
 Follow SDD/TDD sequentially. Write a named offline test before each implementation task. After each implementation task, run `uv run pytest`, verify the task's acceptance criteria, review the diff, update this checklist, and create a separate task-specific commit. Use `FakeChatModel`; force external tracing off in automated tests. Do not expose credentials or unmasked personal data. Preserve the existing API, tools, logs, guardrails, and refund approval flow.
 
@@ -19,4 +19,4 @@ Follow SDD/TDD sequentially. Write a named offline test before each implementati
 - [x] **9 (T4):** Verify trace visibility for refund approval pause and resume on the existing thread using supported LangChain/LangSmith instrumentation. Do not add a payment path or alter approval controls. | `copilot/agent.py`, `copilot/tracing.py` | Done: fixed approval-required and staff-decision trace events are emitted from existing middleware decision points; refund gate is unchanged.
 - [x] **10 (T6):** Add an offline safety test that overrides inherited tracing settings, uses only fakes, and fails if an external trace/model call is attempted. | `tests/test_tracing.py`, test configuration | Done: the autouse fixture forces tracing flags off, removes credentials, clears cached SDK environment, and rejects socket calls; T6a uses only the fake model.
 - [x] **11 (T7):** Add and review the manual procedure for one supplied blocked attack and one fictional refund chat, including locating traces, checking nested payload privacy, rejecting the manual refund, and verifying disabled mode. | `specs/07-tracing/plan.md` | Done: plan gives the exact fictional scenarios and separate screenshot checks for blocked and refund traces; screenshots remain for manual verification.
-- [ ] **12 (T1-T7):** Run `uv run pytest`; verify all tracing tests and prior feature tests pass; review credentials, traces captured by fake sink, and changed files. Update spec/plan/task statuses only after success. | `tests/`, `specs/07-tracing/` | Done when complete offline suite passes and no external trace/model call occurred.
+- [x] **12 (T1-T7):** Run `uv run pytest`; verify all tracing tests and prior feature tests pass; review credentials, traces captured by fake sink, and changed files. Update spec/plan/task statuses only after success. | `tests/`, `specs/07-tracing/` | Done: `uv run pytest` reported 207 passed; trace tests used the local fake sink and blocked network; live LangSmith proof remains a manual step.
