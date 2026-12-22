@@ -9,9 +9,10 @@ from langchain_core.messages import AIMessage
 from pydantic import BaseModel, ConfigDict
 from langgraph.checkpoint.memory import InMemorySaver
 
-from copilot.agent import build_agent
+from copilot.agent import build_api_agent
 from copilot.config import get_model
 from copilot.logs import log_event
+from copilot.safety import mask_pii
 from copilot.store import Store
 
 
@@ -86,11 +87,50 @@ class LogSummaryResponse(BaseModel):
 def _build_resources(application: FastAPI, model: Any) -> None:
     """Build per-app agent resources around the selected model."""
     application.state.model = model
-    application.state.agent = build_agent(
+    application.state.agent = build_api_agent(
         model,
         application.state.store,
         checkpointer=application.state.checkpointer,
         log_path=application.state.log_path,
+    )
+
+
+def _mask_value(value: Any) -> Any:
+    """Mask personal data recursively in values projected from tool arguments."""
+    if isinstance(value, str):
+        return mask_pii(value)
+    if isinstance(value, dict):
+        return {str(key): _mask_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_mask_value(item) for item in value]
+    if isinstance(value, tuple):
+        return [_mask_value(item) for item in value]
+    return value
+
+
+def _pending_response(application: FastAPI, thread_id: str, result: dict[str, Any]) -> ChatResponse:
+    """Project the first LangGraph tool interrupt into the approved response shape."""
+    interrupts = result.get("__interrupt__", ())
+    if not interrupts:
+        raise ValueError("No approval interrupt was returned.")
+    interrupt = interrupts[0]
+    value = interrupt.value
+    if isinstance(value, dict):
+        get_value = value.get
+    else:
+        get_value = lambda key, default=None: getattr(value, key, default)
+    approval = ApprovalDetails(
+        interrupt_id=str(interrupt.id),
+        tool=str(get_value("name", "issue_refund")),
+        args=_mask_value(get_value("args", {})),
+        description=mask_pii(str(get_value("description", ""))),
+    )
+    application.state.pending_approvals[thread_id] = approval.interrupt_id
+    return ChatResponse(
+        thread_id=thread_id,
+        status="approval_required",
+        reply=None,
+        approval=approval,
     )
 
 
@@ -135,7 +175,7 @@ def create_app(
                 "",
             )
             if result.get("__interrupt__"):
-                raise HTTPException(status_code=409, detail="Refund approval handling is unavailable.")
+                return _pending_response(application, request.thread_id, result)
             return ChatResponse(
                 thread_id=request.thread_id,
                 status="completed",

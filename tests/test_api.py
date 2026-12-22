@@ -125,6 +125,10 @@ def test_API04_chat_returns_refund_approval_without_payment(tmp_path: Path) -> N
         assert body["thread_id"] == "refund"
         assert body["reply"] is None
         assert body["approval"]["tool"] == "issue_refund"
+        assert body["approval"]["interrupt_id"]
+        assert body["approval"]["args"] == {
+            "order_id": "QB-1001", "sku": "G-201", "reason": "damaged",
+        }
         assert app.state.store.list_refunds() == []
 
 
