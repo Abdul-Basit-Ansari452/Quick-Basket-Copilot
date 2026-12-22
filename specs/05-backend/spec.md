@@ -1,16 +1,16 @@
 # Spec: Backend API
 
 - Feature: Phase 1 Bonus 3 — Backend API using FastAPI
-- Status: Implemented; offline acceptance suite passed (195 total tests)
+- Status: Existing five routes implemented; CORS and read-only pending-approval projection specified for frontend integration, pending verification
 
 ## 1. Goal
 
-Expose the existing QuickBasket support agent, in-memory ticket/refund state, and log summary through the five requested HTTP endpoints. Keep conversation memory tied to `thread_id`; keep `issue_refund` behind staff approval; and preserve the current tools, store decisions, guardrails, privacy masking, and log format.
+Expose the existing QuickBasket support agent, in-memory ticket/refund state, pending approval queue, and log summary through the five requested HTTP endpoints plus one read-only approval queue endpoint needed by the staff panel. Keep conversation memory tied to `thread_id`; keep `issue_refund` behind staff approval; and preserve the current tools, store decisions, guardrails, privacy masking, and log format.
 
 ## 2. Scope and boundaries
 
 - The API is for QuickBasket staff. Refund decisions remain staff operations.
-- Exactly these endpoints are in scope: `POST /chat`, `POST /approve`, `GET /tickets`, `GET /refunds`, and `GET /logs/summary`.
+- Preserve these five endpoint contracts: `POST /chat`, `POST /approve`, `GET /tickets`, `GET /refunds`, and `GET /logs/summary`. Add only `GET /approvals` as a read-only projection of the app instance's existing pending HITL interrupts for the staff panel.
 - One FastAPI application instance owns one `Store` and one agent/checkpointer instance. Agent and store state are not module-level data shared between app instances.
 - Request and response payloads use Pydantic models. Existing `Store`, `build_agent`, `get_model`, `log_event`, `summarize_logs`, and safety masking are reused.
 - Automated tests use `fastapi.testclient.TestClient`, HTTPX, and `FakeChatModel`; no tests call OpenAI or another external service.
@@ -52,6 +52,14 @@ Returns the current app instance’s `Store.list_refunds()` records using a Pyda
 
 Returns the exact eight counters from `summarize_logs()` without changing the JSONL event format.
 
+### `GET /approvals`
+
+Returns an array of pending refund interrupts currently tracked by this FastAPI app instance. Each item has `thread_id` and `approval`, where `approval` uses the existing `interrupt_id`, `tool`, `args`, and `description` shape returned by `/chat`. Approval arguments and descriptions use the same PII masking applied by `/chat`. Reading the queue does not resume an interrupt or change refund state. Entries are removed only when the corresponding `/approve` decision is processed; a subsequent pending interrupt replaces the prior entry for that thread.
+
+### CORS
+
+Browser requests use Starlette CORS middleware with an explicit origin allowlist from `FRONTEND_ALLOWED_ORIGINS` (comma-separated). The local default is `http://localhost:3000,http://127.0.0.1:3000`. Wildcard origins are forbidden. Only GET/POST and the content-type request header are allowed; credentials are disabled. Disallowed origins receive no CORS allow-origin response.
+
 ### Validation and errors
 
 - Missing or wrongly typed required request fields are rejected by Pydantic/FastAPI with HTTP 422.
@@ -80,6 +88,8 @@ Returns the exact eight counters from `summarize_logs()` without changing the JS
 - **API-10:** Given existing JSONL events, when `GET /logs/summary` is called, then its response has exactly the eight existing summary keys and values from `summarize_logs()`.
 - **API-11:** Given a malformed request or an approval for a thread with no pending refund, when the endpoint is called, then FastAPI returns the documented 422 or 409 response without changing another conversation or store state.
 - **API-12:** Given a blocked input, leaking output, or personal data in an agent reply/approval/ticket summary, when handled or serialized through the API, then existing guardrails run and supported personal data is masked; no refund can bypass staff approval.
+- **API-13:** Given pending refund interrupts in one app instance, when `GET /approvals` is called, then it returns the current masked pending details with thread IDs and does not resume or mutate them.
+- **API-14:** Given configured allowed and disallowed origins, when browser preflights are made, then only explicitly allowed origins receive CORS permission; wildcard origins and credentials are not enabled.
 
 ## 6. Requirement-to-test mapping
 
@@ -97,11 +107,14 @@ Returns the exact eight counters from `summarize_logs()` without changing the JS
 | API-10 | `test_API10_get_log_summary_returns_exact_counters` | `GET /logs/summary` |
 | API-11 | `test_API11_invalid_requests_and_missing_approval_are_rejected_safely` | Pydantic validation and HTTP errors |
 | API-12 | `test_API12_guardrails_and_privacy_are_preserved_over_http` | Existing middleware and safe response serialization |
+| API-13 | `test_API13_get_approvals_lists_current_pending_interrupts_without_mutation` | Read-only approval projection |
+| API-14 | `test_API14_cors_allows_only_configured_frontend_origins` | Explicit CORS configuration |
 
 ## 7. Not included
 
-Authentication, login, JWT, RBAC, databases, persistence beyond current process memory, frontend work, RAG, Pinecone, Neon, real payments, additional endpoints, or new refund/ticket business rules.
+Authentication, login, JWT, RBAC, databases, persistence beyond current process memory, frontend work, RAG, Pinecone, Neon, real payments, endpoints beyond the approved staff queue projection, or new refund/ticket business rules.
 
 ## 8. Change log
 
 - v1 (2026-12-22): Initial API scope and testable contracts for the five requested endpoints.
+- v2 (2026-12-22): Specified explicit local frontend CORS and read-only `/approvals`; existing five route contracts and the HITL lifecycle remain intact.

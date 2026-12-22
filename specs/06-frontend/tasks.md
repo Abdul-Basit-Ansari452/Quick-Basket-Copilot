@@ -2,41 +2,42 @@
 
 - Spec: `specs/06-frontend/spec.md`
 - Plan: `specs/06-frontend/plan.md`
-- Status: Setup and RED testing complete; feature implementation pending
+- Status: Setup and initial RED suite complete; integration test update pending before implementation
 
-Follow SDD/TDD in sequence. Write and run the named failing criterion tests before implementing each behavior. Use mocked FastAPI fetch contracts for automated tests; no real model/API calls. Preserve the existing Python backend, its business rules, guardrails, privacy, and approval gate. Keep staff controls separate from customer chat. Do not use fabricated dashboard records or counters.
+Follow SDD/TDD in sequence. Use mocked backend responses matching Pydantic contracts. Never call a real model/API in tests. Preserve business rules, privacy, guardrails, and refund approval. Staff access remains unauthenticated and is for trusted local demonstration only.
 
 ## Sequential tasks
 
-
-- [x] **1 (API and deployment prerequisite):** Recheck `copilot/api.py` and all five response contracts; document that pending approvals have no enumeration endpoint and tickets/refunds have no status fields. Confirm frontend/backend origins and obtain approval for the minimal CORS or same-origin arrangement before browser requests. Do not implement an unapproved proxy/API change. Contract review is complete; direct browser integration remains blocked on resolving CORS/origin. | `specs/06-frontend/spec.md`, `specs/06-frontend/plan.md`
-- [x] **2 (frontend setup):** Initialize only `frontend/` as a Next.js App Router TypeScript app with Tailwind CSS, shadcn/ui, Lucide React, strict typing, Vitest/jsdom/Testing Library, and lint/typecheck/build scripts. Configure the FastAPI base URL as a public URL only; add no secret. Preserve the root Python project. | `frontend/` configuration
-
-- [x] **3 (API contract RED):** Add named mocked-fetch tests for all five API routes, exact request/response shapes, HTTP 409/422/500 and network errors, and credential absence. Verify failures are missing-client/page implementation failures with no collection errors. `npm test`: 29 tests collected, all 29 failed as expected. | `frontend/tests/api.test.ts`, `frontend/tests/chat.test.tsx`, `frontend/tests/staff.test.tsx`
-- [ ] **4 (API client):** Implement typed request/response contracts and client calls to the existing five endpoints only; make contract tests pass. | `frontend/lib/api.ts`, `frontend/lib/types.ts`, frontend tests
-- [ ] **5 (accessible design s
-ystem):** Add consistent responsive shell, colors, typography, spacing, buttons, cards, inputs, badges, alerts, skeletons, tables, and accessible sidebar/mobile navigation from shadcn/ui patterns and Lucide icons. | `frontend/components/`, `frontend/app/globals.css`
-- [ ] **6 (customer chat):** Implement customer chat page with message bubbles, input/send, thread memory, new chat, typing indicator, clear errors, and status-only approval response. Keep controls and approval arguments out of customer UI. | `frontend/app/chat/`, `frontend/components/chat*`, frontend tests
-- [ ] **7 (staff read views):** Display actual ticket/refund/log data with category/priority badges and independent loading/empty/error states. Implement dashboard navigation and trusted-local-demo warning. Do not invent ticket/refund statuses or metrics. | `frontend/app/staff/`, `frontend/components/staff*`, frontend tests
-- [ ] **8 (approval UI):** Implement a staff-only queue from approval responses observed in the current browser session; submit approve/reject with a reason and process completed/next-pending results. Do not imply a global queue or refund settlement. | `frontend/app/staff/`, `frontend/lib/`, frontend tests
-- [ ] **9 (responsive/accessibility):** Verify mobile/tablet/desktop layouts, keyboard operation, labels, focus visibility, live announcements, contrast, and route separation. | `frontend/app/`, `frontend/components/`, frontend tests
-- [ ] **10 (build/regression/security review):** Run frontend tests, lint, typecheck, production build, and `uv run pytest`. Verify no OpenAI key in client bundle, no external/model requests, no fabricated data, no dataset changes, API fidelity, and correct CORS prerequisite. | `frontend/`, `specs/06-frontend/`
+- [x] **1 (contract and integration review):** Verify the five existing API contracts and actual ticket/refund fields. Specify explicit frontend-origin CORS and read-only `GET /approvals` as the minimum staff queue capability. | `specs/05-backend/`, `specs/06-frontend/`
+- [x] **2 (frontend setup):** Initialize `frontend/` with Next.js App Router, TypeScript, Tailwind, shadcn/ui, Lucide, Vitest, and lint/typecheck/build scripts. Configure only public backend URL. | `frontend/`
+- [x] **3 (initial RED tests):** Add 29 mocked-fetch/component tests for existing endpoint con
+tracts, chat, staff records, approvals, loading/error behavior, and credential absence. Initial run: 29 failures expected because implementation modules/pages were absent. | `frontend/tests/`
+- [ ] **4 (integration contract tests and backend):** Add tests for read-only `/approvals` (including listing, privacy, no mutation, removal after decision) and allowed/disallowed CORS preflight. Implement the approved endpoint and explicit allowlist; preserve the original five contracts and HITL flow. Run all Python tests and commit this backend integration separately. | `tests/test_api.py`, `copilot/api.py`, `specs/05-backend/`
+- [ ] **5 (API client):** Implement typed client calls to `/chat`, `/approve`, `/approvals`, `/tickets`, `/refunds`, and `/logs/summary`; support safe HTTP/network errors. | `frontend/lib/api.ts`, `frontend/lib/types.ts`
+- [ ] **6 (design system):** Add shared responsive shell, typography, spacing, color, buttons, cards, inputs, badges, alerts, loading skeletons, tables, navigation, and icons with accessible focus and labels. | `frontend/components/`, `frontend/app/globals.css`
+- [ ] **7 (customer chat):** Build chat messages, same-thread conversation, new chat, loading/typing/error states, and neutral pending staff-review status. No decision controls or approval details. | `frontend/app/chat/`, `frontend/components/`, tests
+- [ ] **8 (staff data views):** Build dashboard navigation and sections for actual pending approvals, tickets, refunds, and log counters. Include independent loading, empty, and error states and trusted-local-demo warning. Use contract fields only. | `frontend/app/staff/`, `frontend/components/`, tests
+- [ ] **9 (staff approval actions):** Submit approve/reject with a required reason through `/approve`, refresh the queue, and retain any next pending interrupt. Never imply refund settlement. | `frontend/app/staff/`, `frontend/lib/`, tests
+- [ ] **10 (responsive/accessibility):** Verify keyboard use, semantic headings/landmarks, live statuses, focus, contrast, mobile/tablet/desktop layout, and customer/staff separation. | `frontend/app/`, `frontend/components/`, tests
+- [ ] **11 (final verification):** Run frontend tests, lint, typecheck, production build, and complete `uv run pytest`; inspect API fidelity, secrets, generated bundle, supplied datasets, and clean Git state. | `frontend/`, `specs/06-frontend/`
 
 ## Acceptance-to-test checklist
 
-| Criterion | Planned named test | Task |
-|---|---|---|
-| AC-01 | `frontend chat creates a thread without prior history` | 6 |
-| AC-02 | `frontend chat posts and renders completed reply using same thread id` | 6 |
-| AC-03 | `frontend new chat rotates thread id and clears active messages` | 6 |
-| AC-04 | `frontend chat shows approval status without exposing staff controls or details` | 6, 9 |
-| AC-05 | `frontend chat loading and network/http errors are accessible and non-fabricated` | 3, 6 |
-| AC-06 | `staff dashboard renders actual ticket refund and log summary responses` | 3, 4, 7 |
-| AC-07 | `staff approve and reject submit decision and reason to backend` | 3, 4, 8 |
-| AC-08 | `staff dashboard retains next approval returned after decision` | 8 |
-| AC-09 | `staff sections distinguish empty data from failed requests` | 3, 7 |
-| AC-10 | `staff records expose only backend contract fields and no invented statuses` | 3, 4, 7 |
-| AC-11 | `customer and staff layouts expose accessible responsive navigation and controls` | 5, 9 |
-| AC-12 | `frontend API client uses configured FastAPI base and contains no model key` | 2, 3, 4, 10 |
-| AC-13 | `browser integration documents and verifies required CORS origin` | 1, 10 |
-| AC-14 | `staff dashboard displays unauthenticated local-demo notice` | 7 |
+| Criterion | Named test | Task |
+|---|---|---:|
+| AC-01 | `frontend chat creates a thread without prior history` | 7 |
+| AC-02 | `frontend chat posts and renders completed reply using same thread id` | 7 |
+| AC-03 | `frontend new chat rotates thread id and clears active messages` | 7 |
+| AC-04 | `frontend chat shows approval status without exposing staff controls or details` | 7, 10 |
+| AC-05 | `frontend chat loading and network/http errors are accessible and non-fabricated` | 3, 7 |
+| AC-06 | `staff dashboard renders actual ticket refund and log summary responses` | 5, 8 |
+| AC-07 | `staff approve and reject submit decision and reason` | 5, 9 |
+| AC-08 | `staff dashboard retains next approval returned after decision` | 9 |
+| AC-09 | `staff sections distinguish empty data from failed requests` | 8 |
+| AC-10 | `staff records expose only backend contract fields and no invented statuses` | 5, 8 |
+| AC-11 | `customer and staff layouts expose accessible responsive navigation and controls` | 6, 10 |
+| AC-12 | `frontend API client uses configured base and contains no model key` | 2, 5, 11 |
+| AC-13 | `backend CORS allows only configured frontend origins` | 4, 11 |
+| AC-14 | `staff dashboard displays unauthenticated local-demo notice` | 8 |
+| AC-15 | `staff dashboard loads pending approvals from read-only backend queue` | 4, 5, 8 |
+

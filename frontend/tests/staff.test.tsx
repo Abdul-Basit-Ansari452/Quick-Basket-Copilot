@@ -20,20 +20,23 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "http://127.0.0.1:8000");
-  sessionStorage.setItem("quickbasket.pendingApprovals", JSON.stringify([{
+  const pending = [{
     thread_id: "thread-demo-1",
     approval: {
       interrupt_id: "interrupt-1", tool: "issue_refund",
       args: { order_id: "QB-1001", sku: "G-201", reason: "damaged" },
       description: "Staff review required.",
     },
-  }]));
+  }];
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.endsWith("/approve")) {
       return new Response(JSON.stringify({
         thread_id: "thread-demo-1", status: "completed", reply: "Refund approved.", approval: null,
       }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (url.endsWith("/approvals")) {
+      return new Response(JSON.stringify(pending), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     const body = url.endsWith("/tickets") ? [{
       ticket_id: "T-0001", summary: "Order follow-up", category: "order_status",
@@ -52,6 +55,12 @@ describe("staff dashboard", () => {
   it("displays observed pending refund requests with staff controls", async () => {
     await renderStaff();
     expect(screen.getByText(/pending refund approvals/i)).toBeInTheDocument();
+  });
+
+  it("loads pending approvals from the backend queue endpoint", async () => {
+    await renderStaff();
+    expect(await screen.findByText(/pending refund approvals/i)).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:8000/approvals", expect.any(Object));
   });
 
   it.each(["approve", "reject"] as const)(

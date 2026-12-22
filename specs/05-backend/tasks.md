@@ -2,7 +2,7 @@
 
 - Spec: `specs/05-backend/spec.md`
 - Plan: `specs/05-backend/plan.md`
-- Status: Complete; all ten tasks verified and committed
+- Status: Original five-route implementation complete; approved frontend integration tests are RED and backend changes pending
 
 Execute tasks sequentially. For each behavior, write/run the named failing `TestClient` test before implementing it, then run the focused test and `uv run pytest`. Tests use `FakeChatModel`, temporary log files, and no network. Preserve the existing console agent, all Feature 1–4 tests, approval gates, and supplied data.
 
@@ -21,6 +21,10 @@ Execute tasks sequentially. For each behavior, write/run the named failing `Test
 
 
 
+## Pending integration work
+
+- [ ] **11 (API-13/API-14 RED and integration):** Add offline tests for read-only `/approvals`, preserving masked pending interrupt details without mutation and clearing only after `/approve`; test explicit CORS allowlist, denied origins, disabled credentials, and wildcard rejection. Implement and verify only after these tests exist; retain the original five route contracts. | `tests/test_api.py`, `copilot/api.py`
+
 ## Coverage checklist
 
 | Criterion | Named test | Task |
@@ -37,6 +41,8 @@ Execute tasks sequentially. For each behavior, write/run the named failing `Test
 | API-10 | `test_API10_get_log_summary_returns_exact_counters` | 2, 8 |
 | API-11 | `test_API11_invalid_requests_and_missing_approval_are_rejected_safely` | 2, 3, 9 |
 | API-12 | `test_API12_guardrails_and_privacy_are_preserved_over_http` | 2, 5, 9 |
+| API-13 | `test_API13_get_approvals_lists_current_pending_interrupts_without_mutation` | 11 |
+| API-14 | `test_API14_cors_allows_only_configured_frontend_origins`, `test_API14_cors_rejects_wildcard_configuration` | 11 |
 
 ## Manual verification commands (after implementation)
 

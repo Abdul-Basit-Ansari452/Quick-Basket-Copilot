@@ -1,7 +1,7 @@
 # Spec: Professional Frontend
 
 - Feature: Phase 1 Bonus 4 — Professional Frontend
-- Status: Draft; planning only
+- Status: Integration prerequisites specified; implementation pending
 
 ## 1. Goal
 
@@ -12,7 +12,7 @@ Create a professional, responsive web interface for QuickBasket Support Copilot 
 - Customer page: send and display a conversation using `thread_id`, start a new thread, show loading/error states, and show a neutral pending-staff-review status.
 - Staff page: show the existing log summary, ticket and refund records, and pending refund approval requests observed by the frontend; staff can approve or reject with a reason.
 - Use only real backend responses. No seeded sample records, invented KPIs, simulated activity, or fallback business data.
-- No authentication, login, JWT, RBAC, database, RAG, Pinecone, Neon, tracing, or new backend endpoint.
+- No authentication, login, JWT, RBAC, database, RAG, Pinecone, Neon, tracing, or backend endpoint beyond the approved read-only pending-approval projection.
 - The staff page and `POST /approve` are not access-controlled in Phase 1. They are for a trusted local demonstration only and must not be presented as secure for public deployment.
 
 ## 3. Existing API contract
@@ -26,14 +26,15 @@ All requests target a configurable FastAPI base URL. Existing `copilot/api.py` e
 | `GET /tickets` | Array of `{ticket_id, summary, category, priority, order_id}`. There is no ticket status field. |
 | `GET /refunds` | Array of `{refund_id, order_id, sku, reason, amount}`. These are recorded refunds; there is no separate refund status field. |
 | `GET /logs/summary` | Exactly `{messages_in, messages_out, tool_calls, tool_errors, blocked, refunds_approved, refunds_rejected, errors}`. |
+| `GET /approvals` | Array of `{thread_id, approval: {interrupt_id, tool, args, description}}` for pending interrupts in this app instance, with the masking used by `/chat`. Read-only. |
 
 FastAPI validation errors use HTTP 422; approval without a pending action uses 409; safe application failures use 500. Frontend error presentation must not assume undocumented error fields beyond FastAPI’s response body and status.
 
 ## 4. Backend capability findings and limitations
 
-1. The backend has no endpoint to enumerate or fetch pending approvals across threads. The dashboard can list only pending approval data the current frontend instance has observed from `POST /chat` responses and retained in browser session state. It cannot show a global or cross-device queue. If a shared all-thread queue is required, that needs an explicitly approved backend capability; do not invent an endpoint or response.
+1. `GET /approvals` exposes only pending interrupts held by the current in-memory FastAPI app instance. It is not durable or shared across API processes. This projects the existing approval state without creating a second lifecycle or persisting customer data.
 2. Ticket responses have no status; refund records have no explicit status. Show only contract-backed fields. A refund record may be labeled as recorded/issued because it exists in `GET /refunds`; do not invent a processing or settlement state. Do not show ticket status.
-3. The current FastAPI application has no CORS middleware. A browser served from the normal separate Next.js origin cannot call it directly until CORS is explicitly enabled for the frontend origin, or the deployment provides an approved same-origin arrangement. This is a backend/deployment integration prerequisite, not permission to add a frontend proxy or alter the API in this feature. Confirm the intended local origin and obtain approval for the smallest required backend CORS change before cross-origin browser integration.
+3. FastAPI permits only origins in `FRONTEND_ALLOWED_ORIGINS`. The local default is `http://localhost:3000,http://127.0.0.1:3000`; wildcard origins and credentialed CORS are prohibited. Deployments must set exact trusted origins.
 4. Staff UI and approval API are unauthenticated in Phase 1. UI separation is navigation and presentation only, not an access-control boundary.
 
 ## 5. Functional requirements
@@ -71,14 +72,14 @@ FastAPI validation errors use HTTP 422; approval without a pending action uses 4
 - **AC-03:** Given the customer selects New chat, when the new conversation starts, then a distinct `thread_id` is used and the prior conversation is no longer active.
 - **AC-04:** Given `/chat` returns `approval_required`, when the customer page renders the result, then it shows only pending staff-review status and no approval details or decision controls.
 - **AC-05:** Given the API request is in flight or fails with a network/409/422/500 response, when the UI updates, then it shows an accessible loading state or clear error, prevents duplicate submission while loading, and does not fabricate a reply.
-- **AC-06:** Given staff open the dashboard, when data loads, then tickets, refunds, and all eight activity counters match actual responses from their respective GET endpoints.
+- **AC-06:** Given staff open the dashboard, when data loads, then pending approvals, tickets, refunds, and all eight activity counters match actual responses from their respective GET endpoints.
 - **AC-07:** Given an observed approval is pending, when staff submit approve or reject with a reason, then the frontend calls `/approve` with that thread and decision, shows the returned outcome, and never treats rejection as a refund.
 - **AC-08:** Given approval continuation returns another `approval_required` response, when the staff panel updates, then it keeps the newly returned approval pending until staff decide it separately.
 - **AC-09:** Given a GET endpoint returns an empty array or fails, when its section renders, then it shows a distinct empty or error state and never substitutes sample records.
 - **AC-10:** Given the ticket and refund records are displayed, when a user inspects them, then only contract fields appear; no invented ticket status, refund settlement state, or fabricated dashboard count is shown.
 - **AC-11:** Given a user accesses either page on desktop, tablet, or mobile and by keyboard, when they navigate and act, then landmarks, labels, contrast, focus, and controls remain usable and responsive.
 - **AC-12:** Given frontend assets and network requests are inspected, when the app is built and run, then all business requests target the FastAPI base URL, no OpenAI key is exposed, and staff controls are absent from the customer page.
-- **AC-13:** Given frontend and backend use different origins, when browser integration is tested, then the team first verifies the approved CORS/deployment arrangement; no unapproved proxy or backend behavior is silently introduced.
+- **AC-13:** Given frontend and backend use different origins, when browser requests run, then only origins explicitly configured in `FRONTEND_ALLOWED_ORIGINS` receive CORS permission.
 - **AC-14:** Given the Phase 1 demo is presented, when staff navigate to the staff page, then the UI clearly states that staff operations and refund approval are not access-controlled and are intended only for trusted local demonstration.
 
 ## 7. Acceptance-to-test mapping
@@ -99,9 +100,10 @@ FastAPI validation errors use HTTP 422; approval without a pending action uses 4
 | AC-12 | `frontend API client uses configured FastAPI base and contains no model key` |
 | AC-13 | `browser integration documents and verifies required CORS origin` |
 | AC-14 | `staff dashboard displays unauthenticated local-demo notice` |
+| AC-15 | `staff dashboard loads pending approvals from the read-only backend queue` |
 
 Tests use mocked `fetch` responses matching the exact existing FastAPI contracts; no live backend/model or fabricated business data. Browser-level checks may use the project’s chosen test tooling only after dependency approval. Build verification is a separate task.
 
 ## 8. Out of scope
 
-Authentication, staff identity/authorization, global pending-approval discovery, ticket status, refund settlement status, API changes not approved separately, frontend API proxy, real-time updates, persistence beyond browser demonstration state, new business rules, and all Phase 2 features.
+Authentication, staff identity/authorization, ticket status, refund settlement status, API changes beyond the approved read-only queue projection and explicit CORS allowlist, frontend API proxy, real-time updates, persistence beyond current in-memory backend state, new business rules, and all Phase 2 features.

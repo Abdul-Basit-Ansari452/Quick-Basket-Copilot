@@ -8,6 +8,7 @@ type ResponseShape = {
 type ApiClient = {
   postChat: (body: { thread_id: string; message: string }) => Promise<unknown>;
   postApproval: (body: { thread_id: string; decision: "approve" | "reject"; reason: string }) => Promise<unknown>;
+  getApprovals: () => Promise<unknown>;
   getTickets: () => Promise<unknown>;
   getRefunds: () => Promise<unknown>;
   getLogSummary: () => Promise<unknown>;
@@ -40,6 +41,14 @@ const pendingChat = {
 const tickets = [{
   ticket_id: "T-0001", summary: "Order follow-up", category: "order_status",
   priority: "normal", order_id: "QB-1005",
+}];
+const approvals = [{
+  thread_id: "thread-demo-1",
+  approval: {
+    interrupt_id: "interrupt-1", tool: "issue_refund",
+    args: { order_id: "QB-1001", sku: "G-201", reason: "damaged" },
+    description: "Staff review required.",
+  },
 }];
 const refunds = [{
   refund_id: "RF-0001", order_id: "QB-1001", sku: "G-201",
@@ -94,6 +103,13 @@ describe("FastAPI contract client", () => {
     const api = await loadApi();
     await expect(api.getTickets()).resolves.toEqual(tickets);
     expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:8000/tickets", expect.any(Object));
+  });
+
+  it("API client returns actual pending approval records from GET /approvals", async () => {
+    vi.mocked(fetch).mockResolvedValue(response(approvals) as Response);
+    const api = await loadApi();
+    await expect(api.getApprovals()).resolves.toEqual(approvals);
+    expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:8000/approvals", expect.any(Object));
   });
 
   it("API client returns recorded refund fields from GET /refunds", async () => {

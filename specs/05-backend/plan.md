@@ -5,7 +5,7 @@
 
 ## 1. Approach
 
-Add a thin FastAPI layer over the existing agent and store. Keep model creation in `copilot.config.get_model()`. Construct one `Store` and one checkpointer-backed agent per app instance; inject `FakeChatModel` into the app factory in tests. Keep all business decisions in the existing store and agent middleware. Use Pydantic request/response models and FastAPI `TestClient` for offline endpoint tests.
+Keep a thin FastAPI layer over the existing agent and store. Keep model creation in `copilot.config.get_model()`. Construct one `Store` and one checkpointer-backed agent per app instance; inject `FakeChatModel` into the app factory in tests. Keep all business decisions in the existing store and agent middleware. Use Pydantic request/response models and FastAPI `TestClient` for offline endpoint tests. Add explicit CORS and a read-only queue projection over existing pending-interrupt state; do not create a second approval lifecycle.
 
 ## 2. Proposed architecture
 
@@ -16,7 +16,9 @@ Add a thin FastAPI layer over the existing agent and store. Keep model creation 
 5. `POST /approve` validates an active pending refund interrupt for the supplied thread. Use LangChain 1.7.1’s supported `interrupt_mode="per_call"` for API decisions so a single request resolves one action. Resume with `Command(resume={interrupt_id: decision})`; pass a rejection reason as the decision message and record the staff decision through the existing `log_event` contract. If another per-call interrupt remains, return its details instead of treating it as completed.
 6. Preserve the existing console agent’s public `build_agent` signature. If an API per-call builder is needed, factor shared tool/prompt/middleware construction behind a private helper and keep the public signature unchanged. Regression-test existing batched CLI approvals and logging; do not duplicate store tools or policy logic.
 7. `GET /tickets` and `/refunds` serialize `Store.list_tickets()` and `Store.list_refunds()` only. Apply `mask_pii` to ticket summaries before serialization. `GET /logs/summary` returns `summarize_logs(log_path)` without introducing log event types.
-8. Keep endpoint functions synchronous if using the synchronous LangGraph agent invocation; FastAPI will run standard `def` routes in its worker pool. Do not add background jobs or persistent storage.
+8. Add `GET /approvals` to project pending thread/interrupt records for this app instance without invoking the agent or changing state. Keep queue data app-local and remove items only as `/approve` resumes them.
+9. Configure CORS using comma-separated `FRONTEND_ALLOWED_ORIGINS`; default to `http://localhost:3000,http://127.0.0.1:3000`, allow GET/POST and Content-Type, disable credentials, and reject wildcard configuration.
+10. Keep endpoint functions synchronous if using the synchronous LangGraph agent invocation; FastAPI will run standard `def` routes in its worker pool. Do not add background jobs or persistent storage.
 
 ## 3. Dependency plan
 
@@ -35,7 +37,8 @@ Add a thin FastAPI layer over the existing agent and store. Keep model creation 
 6. Implement `POST /approve` per-interrupt approve/reject resume, per-action decisions, safe 409 handling, and existing-format approval logging.
 7. Implement `GET /tickets`, `GET /refunds`, and `GET /logs/summary`, using existing store/log methods and PII masking.
 8. Add cross-cutting HTTP tests for malformed payloads, guardrail behavior, PII masking, multiple pending refunds, and state isolation; fix implementation defects without relaxing assertions.
-9. Run the full suite, verify all existing Feature 1–4 tests and the new API tests, update this task file, review `git diff`/`git status`, and record manual commands.
+9. Add and pass offline acceptance tests for `/approvals` and allowed/disallowed CORS preflights before implementing the backend changes.
+10. Run the full suite, verify all existing feature tests and the new API tests, update this task file, review `git diff`/`git status`, and record manual commands.
 
 ## 5. Acceptance-to-test map
 
@@ -53,6 +56,8 @@ Add a thin FastAPI layer over the existing agent and store. Keep model creation 
 | API-10 | `test_API10_get_log_summary_returns_exact_counters` | `copilot/api.py`, `tests/test_api.py` |
 | API-11 | `test_API11_invalid_requests_and_missing_approval_are_rejected_safely` | `copilot/api.py`, `tests/test_api.py` |
 | API-12 | `test_API12_guardrails_and_privacy_are_preserved_over_http` | `copilot/api.py`, `tests/test_api.py` |
+| API-13 | `test_API13_get_approvals_lists_current_pending_interrupts_without_mutation` | `copilot/api.py`, `tests/test_api.py` |
+| API-14 | `test_API14_cors_allows_only_configured_frontend_origins` | `copilot/api.py`, `tests/test_api.py` |
 
 ## 6. Risks and verification
 
