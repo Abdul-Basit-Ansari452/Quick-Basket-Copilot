@@ -1,7 +1,7 @@
 # Plan: Ticket triage
 
 - Spec: `specs/04-triage/spec.md`
-- Status: Implementation complete; offline suite passed
+- Status: Implementation complete; `uv run pytest` passed (183 tests). No live evaluation was run.
 
 ## 1. Approach
 

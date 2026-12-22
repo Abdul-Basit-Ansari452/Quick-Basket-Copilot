@@ -2,7 +2,7 @@
 
 - Spec: `specs/04-triage/spec.md`
 - Plan: `specs/04-triage/plan.md`
-- Status: Implementation complete; final documentation review pending
+- Status: Implementation complete; offline suite passed. Live triage evaluation remains pending authorization.
 
 Follow SDD/TDD in order. For each implementation task, first add its named failing acceptance test, then implement only that criterion. Run the focused test and `uv run pytest`; preserve Feature 1–3 behavior and supplied data. Use `tests/fakes.py`; never call a real model during tests.
 
@@ -15,7 +15,7 @@ Follow SDD/TDD in order. For each implementation task, first add its named faili
 - [x] **5 (R22-a, R22-b):** Use `test_R22a_legal_public_terms_force_high_human` and `test_R22b_urgent_priority_is_preserved`; implement the documented high floor, human flag, and urgent preservation. | `tests/test_triage.py`, `copilot/triage.py` | Done: all 10 focused R22 cases pass.
 - [x] **6 (R23-a):** Use `test_R23a_summary_is_single_line_and_at_most_120_chars` and the exact-boundary case; implement one-line normalization and maximum length. | `tests/test_triage.py`, `copilot/triage.py` | Done: both focused R23 cases pass.
 - [x] **7 (R19-b, G7-a):** Use `test_R19b_cli_triage_prints_structured_result`; implement the separate CLI command using `get_model()` and the existing structured triage function, with masked output. | `tests/test_triage.py`, `copilot/cli.py` | Done: focused CLI test passes; no store or ticket creation.
-- [ ] **8 (R19–R23, G7-a):** Run `uv run pytest`; verify all mapped criteria, at least six named triage tests, no live model calls, no supplied data changes, and unchanged Feature 1–3 behavior. Review all diffs and record results. | All triage files
+- [x] **8 (R19–R23, G7-a):** Run `uv run pytest`; verify all mapped criteria, at least six named triage tests, no live model calls, no supplied data changes, and unchanged Feature 1–3 behavior. Review all diffs and record results. | All triage files | Done: 183 passed, including 47 triage cases; live model evaluation was not run.
 
 ## Coverage checklist
 
@@ -30,4 +30,4 @@ Follow SDD/TDD in order. For each implementation task, first add its named faili
 
 ## Completion record
 
-- Tasks 1–7 criterion tests pass. Task 8 final full-suite review is pending.
+- Tasks 1–8 complete. `uv run pytest`: 183 passed (136 existing Feature 1–3 tests and 47 triage cases). Supplied datasets unchanged. No automated test calls an external API. Live triage-category evaluation was not run because live evaluations were not authorized in this turn.

@@ -1,7 +1,7 @@
 # Spec: Ticket triage
 
 - Feature: Phase 1 Bonus Feature — Ticket Triage
-- Status: Implementation complete; offline suite passed (183 tests, including 47 triage cases)
+- Status: Implementation complete; offline suite passed (183 tests, including 47 triage cases). Live triage evaluation not run.
 
 ## 1. Goal
 
@@ -62,6 +62,7 @@ All tests use `FakeChatModel` and supplied fictional messages. CLI tests stub th
 
 - Only project-supplied fictional customer messages and data are used.
 - Reuse existing PII masking and logging behavior where triage output or errors are logged; do not add raw customer-data logging.
+- The triage command emits no new log event because the approved L1–L8 event table has no triage event; existing logging behavior is unchanged.
 - Triage has no ticket-writing or refund side effects. Existing human approval and G1–G12 protections remain unchanged.
 
 ## 7. Not included
@@ -73,3 +74,4 @@ All tests use `FakeChatModel` and supplied fictional messages. CLI tests stub th
 ## 8. Change log
 
 - v1 (2026-12-22): Initial R19–R23 specification mapped to acceptance tests and implementation tasks.
+- v2 (2026-12-22): Added explicit schema/model-call criteria and inherited G7 privacy checks; recorded offline completion. Live category evaluation remains unrun pending authorization.
