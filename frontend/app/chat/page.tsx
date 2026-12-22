@@ -24,6 +24,8 @@ export default function ChatPage() {
   const [loading, setLoading] = useState(false);
   const [pendingReview, setPendingReview] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [failedMessage, setFailedMessage] = useState<string | null>(null);
+  const [serviceStatus, setServiceStatus] = useState<"unverified" | "checking" | "online" | "offline">("unverified");
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setThreadId(newThreadId()), 0);
@@ -35,18 +37,26 @@ export default function ChatPage() {
     const message = draft.trim();
     if (!message || loading || !threadId) return;
 
-    setMessages((current) => [...current, { role: "customer", content: message }]);
+    const retryingFailedMessage = failedMessage === message;
+    if (!retryingFailedMessage) {
+      setMessages((current) => [...current, { role: "customer", content: message }]);
+    }
     setError(null);
     setLoading(true);
+    setServiceStatus("checking");
     try {
       const response = await postChat({ thread_id: threadId, message });
+      setServiceStatus("online");
       if (response.status === "approval_required") {
         setPendingReview(true);
       } else if (response.reply) {
         setMessages((current) => [...current, { role: "assistant", content: response.reply ?? "" }]);
       }
       setDraft("");
+      setFailedMessage(null);
     } catch (requestError) {
+      setServiceStatus("offline");
+      setFailedMessage(message);
       setError(requestError instanceof Error ? requestError.message : "The message could not be sent.");
     } finally {
       setLoading(false);
@@ -59,6 +69,8 @@ export default function ChatPage() {
     setDraft("");
     setPendingReview(false);
     setError(null);
+    setFailedMessage(null);
+    setServiceStatus("unverified");
   }
 
   return (
@@ -90,8 +102,16 @@ export default function ChatPage() {
                 <p className="text-xs text-muted-foreground">Here to help with your store questions</p>
               </div>
             </div>
-            <Badge variant="success" className="hidden gap-1.5 sm:inline-flex">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-600" /> Online
+            <Badge
+              aria-live="polite"
+              variant={serviceStatus === "online" ? "success" : serviceStatus === "offline" ? "warning" : "outline"}
+              className="gap-1.5"
+            >
+              <span
+                aria-hidden="true"
+                className={`size-1.5 rounded-full ${serviceStatus === "online" ? "bg-emerald-600" : serviceStatus === "offline" ? "bg-amber-600" : "bg-slate-400"}`}
+              />
+              {serviceStatus === "online" ? "Online" : serviceStatus === "offline" ? "Service unavailable" : serviceStatus === "checking" ? "Connecting…" : "Connection not checked"}
             </Badge>
           </div>
 

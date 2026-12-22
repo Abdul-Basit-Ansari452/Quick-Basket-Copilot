@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -90,6 +90,36 @@ describe("customer chat page", () => {
     await user.click(screen.getByRole("button", { name: /send/i }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /message/i })).toHaveValue("Check QB-1005");
+  });
+
+  it("does not add a second customer bubble when retrying the same failed message", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+      thread_id: "thread-demo-1", status: "completed",
+      reply: "Order QB-1005 is on the way.", approval: null,
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    await renderChat();
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("textbox", { name: /message/i }), "Check QB-1005");
+    await user.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByRole("alert");
+    const conversation = screen.getByRole("region", { name: /conversation/i });
+    expect(within(conversation).getAllByText("Check QB-1005")).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: /send/i }));
+    expect(await screen.findByText("Order QB-1005 is on the way.")).toBeInTheDocument();
+    expect(within(conversation).getAllByText("Check QB-1005")).toHaveLength(1);
+  });
+
+  it("shows unavailable instead of online when the backend request fails", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
+    await renderChat();
+    expect(screen.queryByText(/^Online$/)).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("textbox", { name: /message/i }), "Check QB-1005");
+    await user.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByRole("alert");
+    expect(screen.getByText("Service unavailable")).toBeInTheDocument();
   });
 
   it("shows pending staff-review status without displaying refund details", async () => {

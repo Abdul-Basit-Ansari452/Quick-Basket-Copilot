@@ -16,6 +16,16 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## QuickBasket local setup
+
+Set the backend URL before starting Next.js. In PowerShell, copy the example file:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+The default URL is `http://127.0.0.1:8000`. Start the FastAPI backend first, then run `npm run dev`. Restart Next.js after changing `.env.local`, because `NEXT_PUBLIC_*` values are embedded into the frontend bundle.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

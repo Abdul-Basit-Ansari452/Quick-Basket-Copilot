@@ -138,6 +138,14 @@ describe("FastAPI contract client", () => {
     await expect(api.getRefunds()).rejects.toThrow();
   });
 
+  it("API client reports a missing base URL as configuration instead of network failure", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "");
+    const api = await loadApi();
+    await expect(api.postChat({ thread_id: "thread-demo-1", message: "Hello" }))
+      .rejects.toMatchObject({ message: "The support API URL is not configured." });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("API requests use only the configured base URL and contain no model credentials", async () => {
     vi.mocked(fetch).mockResolvedValue(response(completedChat) as Response);
     const api = await loadApi();

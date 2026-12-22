@@ -27,9 +27,10 @@ function apiBaseUrl(): string {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const baseUrl = apiBaseUrl();
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl()}${path}`, {
+    response = await fetch(`${baseUrl}${path}`, {
       ...init,
       headers: {
         Accept: "application/json",
