@@ -10,9 +10,9 @@ from __future__ import annotations
 import hashlib
 import os
 import secrets
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from uuid import uuid4
-from collections.abc import Mapping
 from typing import Any
 
 from dotenv import load_dotenv
@@ -153,8 +153,6 @@ class PrivacySafeLangChainTracer(LangChainTracer):
     def __init__(self, *, client: Any, **kwargs: Any) -> None:
         self._thread_salt = secrets.token_bytes(32)
         self._pending_outcomes: dict[str, dict[str, str]] = {}
-        self._run_tokens: dict[str, str] = {}
-        self._thread_outcomes: dict[str, dict[str, str]] = {}
         super().__init__(client=_SanitizingClient(client, self._thread_salt), **kwargs)
 
     def _thread_token(self, thread_id: str) -> str:
@@ -210,43 +208,53 @@ class PrivacySafeLangChainTracer(LangChainTracer):
             result["thread_token"] = self._thread_token(thread_id)
         return result
 
-    def copy_with_metadata_defaults(self, *, metadata=None, tags=None):  # type: ignore[no-untyped-def]
+    def copy_with_metadata_defaults(
+        self, *, metadata: Mapping[str, str] | None = None, tags: list[str] | None = None,
+    ) -> PrivacySafeLangChainTracer:
         copied = super().copy_with_metadata_defaults(metadata={}, tags=[])
         if isinstance(copied, PrivacySafeLangChainTracer):
             copied._thread_salt = self._thread_salt
         return copied
 
-    def on_chain_start(self, serialized, inputs, *, run_id, tags=None, parent_run_id=None,
-                       metadata=None, run_type=None, name=None, **kwargs):  # type: ignore[no-untyped-def]
+    def on_chain_start(
+        self, serialized: dict[str, Any], inputs: dict[str, Any], *, run_id: Any,
+        tags: list[str] | None = None, parent_run_id: Any = None,
+        metadata: dict[str, Any] | None = None, run_type: str | None = None,
+        name: str | None = None, **kwargs: Any,
+    ) -> Any:
         safe_name = self._safe_name(name, serialized)
         safe_inputs: dict[str, Any] = {"redacted": True}
         decision = _resume_decision(inputs)
         if decision:
             safe_inputs = {"staff_decision": decision}
         safe_metadata = self._safe_metadata(metadata, **kwargs)
-        token = safe_metadata.get("thread_token")
-        if token:
-            self._run_tokens[str(run_id)] = token
         return super().on_chain_start(
             {"name": safe_name}, safe_inputs, run_id=run_id, tags=[],
             parent_run_id=parent_run_id, metadata=safe_metadata, run_type=run_type,
             name=safe_name,
         )
 
-    def on_chain_end(self, outputs, *, run_id, inputs=None, **kwargs):  # type: ignore[no-untyped-def]
-        token = self._run_tokens.pop(str(run_id), None)
-        recorded = self._thread_outcomes.pop(token, {}) if token else {}
-        safe = self._pending_outcomes.pop(str(run_id), recorded or _safe_outcome(outputs))
+    def on_chain_end(
+        self, outputs: dict[str, Any], *, run_id: Any,
+        inputs: dict[str, Any] | None = None, **kwargs: Any,
+    ) -> Any:
+        safe = self._pending_outcomes.pop(str(run_id), _safe_outcome(outputs))
         decision = _resume_decision(inputs)
         if decision:
             safe["staff_decision"] = decision
         return super().on_chain_end(safe, run_id=run_id, inputs={"redacted": True})
 
-    def on_chain_error(self, error, *, inputs=None, run_id, **kwargs):  # type: ignore[no-untyped-def]
+    def on_chain_error(
+        self, error: BaseException, *, inputs: dict[str, Any] | None = None,
+        run_id: Any, **kwargs: Any,
+    ) -> Any:
         return super().on_chain_error(Exception("Run failed."), inputs={"redacted": True}, run_id=run_id)
 
-    def on_chat_model_start(self, serialized, messages, *, run_id, tags=None,
-                            parent_run_id=None, metadata=None, name=None, **kwargs):  # type: ignore[no-untyped-def]
+    def on_chat_model_start(
+        self, serialized: dict[str, Any], messages: list[list[Any]], *, run_id: Any,
+        tags: list[str] | None = None, parent_run_id: Any = None,
+        metadata: dict[str, Any] | None = None, name: str | None = None, **kwargs: Any,
+    ) -> Any:
         safe_messages = [[SystemMessage(content="[REDACTED]"), HumanMessage(content="[REDACTED]")]]
         safe_name = self._safe_name(name or "model", serialized)
         return super().on_chat_model_start(
@@ -255,8 +263,11 @@ class PrivacySafeLangChainTracer(LangChainTracer):
             metadata=self._safe_metadata(metadata, **kwargs), name=safe_name,
         )
 
-    def on_llm_start(self, serialized, prompts, *, run_id, tags=None, parent_run_id=None,
-                     metadata=None, name=None, **kwargs):  # type: ignore[no-untyped-def]
+    def on_llm_start(
+        self, serialized: dict[str, Any], prompts: list[str], *, run_id: Any,
+        tags: list[str] | None = None, parent_run_id: Any = None,
+        metadata: dict[str, Any] | None = None, name: str | None = None, **kwargs: Any,
+    ) -> Any:
         safe_name = self._safe_name(name or "model", serialized)
         return super().on_llm_start(
             {"name": safe_name}, ["[REDACTED]"], run_id=run_id, tags=[],
@@ -264,15 +275,19 @@ class PrivacySafeLangChainTracer(LangChainTracer):
             metadata=self._safe_metadata(metadata, **kwargs), name=safe_name,
         )
 
-    def on_llm_end(self, response, *, run_id, **kwargs):  # type: ignore[no-untyped-def]
+    def on_llm_end(self, response: Any, *, run_id: Any, **kwargs: Any) -> Any:
         safe = LLMResult(generations=[[ChatGeneration(message=AIMessage(content="[REDACTED]"))]])
         return super().on_llm_end(safe, run_id=run_id)
 
-    def on_llm_error(self, error, *, run_id, **kwargs):  # type: ignore[no-untyped-def]
+    def on_llm_error(self, error: BaseException, *, run_id: Any, **kwargs: Any) -> Any:
         return super().on_llm_error(Exception("Model call failed."), run_id=run_id)
 
-    def on_tool_start(self, serialized, input_str, *, run_id, tags=None, parent_run_id=None,
-                      metadata=None, name=None, inputs=None, **kwargs):  # type: ignore[no-untyped-def]
+    def on_tool_start(
+        self, serialized: dict[str, Any], input_str: str, *, run_id: Any,
+        tags: list[str] | None = None, parent_run_id: Any = None,
+        metadata: dict[str, Any] | None = None, name: str | None = None,
+        inputs: dict[str, Any] | None = None, **kwargs: Any,
+    ) -> Any:
         candidate = name or (serialized.get("name") if isinstance(serialized, Mapping) else None)
         safe_name = candidate if candidate in _SAFE_TOOLS else "tool"
         return super().on_tool_start(
@@ -282,13 +297,16 @@ class PrivacySafeLangChainTracer(LangChainTracer):
             inputs={"redacted": True},
         )
 
-    def on_tool_end(self, output, *, run_id, **kwargs):  # type: ignore[no-untyped-def]
+    def on_tool_end(self, output: Any, *, run_id: Any, **kwargs: Any) -> Any:
         return super().on_tool_end("[REDACTED]", run_id=run_id)
 
-    def on_tool_error(self, error, *, run_id, **kwargs):  # type: ignore[no-untyped-def]
+    def on_tool_error(self, error: BaseException, *, run_id: Any, **kwargs: Any) -> Any:
         return super().on_tool_error(Exception("Tool call failed."), run_id=run_id)
 
-    def on_custom_event(self, name, data, *, run_id, tags=None, metadata=None, **kwargs):  # type: ignore[no-untyped-def]
+    def on_custom_event(
+        self, name: str, data: Any, *, run_id: Any, tags: list[str] | None = None,
+        metadata: dict[str, Any] | None = None, **kwargs: Any,
+    ) -> None:
         safe_name = name if name in {"guardrail_blocked", "approval_required", "staff_decision"} else "event"
         safe_data: dict[str, Any] = {"outcome": safe_name}
         if safe_name == "staff_decision":
