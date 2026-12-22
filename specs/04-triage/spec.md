@@ -28,6 +28,8 @@ Provide staff with a separate CLI command that classifies one customer message i
 
 - **R19-a:** Given a message and a model returning a valid structured triage result, when `triage_message(text, model)` runs, then it returns a `TicketTriage` with exactly the six specified fields and only the documented category, priority, and language values.
 - **R19-b:** Given a message, when staff run `uv run python -m copilot.cli triage "message"`, then the command prints the structured triage result; it uses the existing configured model and does not start chat or create a ticket.
+- **R19-c:** Given a category, priority, or language outside the documented values, when a `TicketTriage` result is validated, then Pydantic rejects it.
+- **R19-d:** Given a supplied chat model, when `triage_message` requests structured output, then it calls `with_structured_output(TicketTriage)` exactly once.
 - **R20-a:** Given a message containing an order ID in a supported customer form and a model result with no order ID, when triage completes, then the result contains the canonical order ID.
 - **R20-b:** Given a message without an order ID and a model result containing a noncanonical or invalid ID, when triage completes, then `order_id` is `None`; a canonical model ID may be retained only in canonical form.
 - **R21-a:** Given each R21 safety term as a whole word in any capitalization, when priority rules are applied, then priority is `urgent` and `needs_human` is `True`.
@@ -42,6 +44,8 @@ Provide staff with a separate CLI command that classifies one customer message i
 |---|---|---|
 | R19-a | `test_R19a_returns_exact_structured_fields_and_allowed_values` | Triage model and structured model call |
 | R19-b | `test_R19b_cli_triage_prints_structured_result` | CLI command and serialization |
+| R19-c | `test_R19c_schema_rejects_undocumented_classification_values` | `TicketTriage` literal validation |
+| R19-d | `test_R19d_structured_model_is_called_once_with_triage_schema` | `triage_message` model invocation |
 | R20-a | `test_R20a_message_order_id_fills_model_miss` | Message ID extraction and normalization |
 | R20-b | `test_R20b_output_order_id_is_canonical_or_none` | Validate/canonicalize model ID |
 | R21-a | `test_R21a_safety_terms_force_urgent_human` | Whole-word safety rule |

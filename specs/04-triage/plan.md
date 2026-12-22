@@ -19,8 +19,8 @@ Implement the narrow R19–R23 contract in `copilot/triage.py`, then expose it t
 
 Each criterion is tested before its corresponding behavior. Run the focused test and then `uv run pytest` for every implementation task; mark a task complete only after its criterion and full suite pass.
 
-1. **R19-a:** Add the failing structured result/schema test; implement `TicketTriage` with exactly the required fields and allowed values.
-2. **R19-a:** Add the failing model-call test; implement `triage_message` using one `with_structured_output(TicketTriage)` call and pass the result to deterministic post-processing.
+1. **R19-c:** Use the existing failing invalid-value cases; implement `TicketTriage` with exactly the required fields and allowed values.
+2. **R19-a, R19-d:** Use the existing structured-result and one-call tests; implement `triage_message` using one `with_structured_output(TicketTriage)` call and pass the result to deterministic post-processing.
 3. **R20-a/b:** Add failing order-ID recovery and invalid-ID tests; implement canonical message extraction and safe output validation using `normalize_order_id`.
 4. **R21-a/b:** Add failing whole-word safety-term tests, including substring boundaries; implement case-insensitive whole-word matching and urgent/human override.
 5. **R22-a/b:** Add failing legal/public-term tests and urgent preservation; implement the R22 high-priority floor and human flag.
@@ -34,6 +34,8 @@ Each criterion is tested before its corresponding behavior. Run the focused test
 |---|---|---|
 | R19-a | `test_R19a_returns_exact_structured_fields_and_allowed_values` | `TicketTriage`, `triage_message` |
 | R19-b | `test_R19b_cli_triage_prints_structured_result` | `copilot/cli.py` |
+| R19-c | `test_R19c_schema_rejects_undocumented_classification_values` | `TicketTriage` |
+| R19-d | `test_R19d_structured_model_is_called_once_with_triage_schema` | `triage_message` |
 | R20-a | `test_R20a_message_order_id_fills_model_miss` | `apply_priority_rules` |
 | R20-b | `test_R20b_output_order_id_is_canonical_or_none` | `apply_priority_rules` |
 | R21-a | `test_R21a_safety_terms_force_urgent_human` | `apply_priority_rules` |
