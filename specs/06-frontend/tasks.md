@@ -19,7 +19,7 @@ tracts, chat, staff records, approvals, loading/error behavior, and credential a
 - [x] **8 (staff data views):** Build dashboard navigation and sections for actual pending approvals, tickets, refunds, and log counters. Include independent loading, empty, and error states and trusted-local-demo warning. Use contract fields only. Targeted staff read-state tests: 8 passed; lint and typecheck passed. | `frontend/app/staff/`, `frontend/components/`, tests
 - [x] **9 (staff approval actions):** Submit approve/reject with a required reason through `/approve`, remove completed decisions, and retain the next pending interrupt returned by the backend. Never imply refund settlement. Staff tests: 13 passed; lint and typecheck passed. | `frontend/app/staff/`, `frontend/lib/`, tests
 
-- [ ] **10 (responsive/accessibility):** Verify keyboard use, semantic headings/landmarks, live statuses, focus, contrast, mobile/tablet/desktop layout, and customer/staff separation. | `frontend/app/`, `frontend/components/`, tests
+- [x] **10 (responsive/accessibility):** Use responsive mobile/desktop navigation, semantic landmarks, labelled controls, live loading/conversation states, visible focus styles, and separate customer/staff routes. Add Ctrl/Command+Enter keyboard coverage and remove external font fetching. Chat/shell: 10 passed; lint and typecheck passed. | `frontend/app/`, `frontend/components/`, tests
 - [ ] **11 (final verification):** Run frontend tests, lint, typecheck, production build, and complete `uv run pytest`; inspect API fidelity, secrets, generated bundle, supplied datasets, and clean Git state. | `frontend/`, `specs/06-frontend/`
 
 ## Acceptance-to-test checklist

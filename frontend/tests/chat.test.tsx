@@ -113,4 +113,15 @@ describe("customer chat page", () => {
     expect(screen.queryByRole("button", { name: /approve refund/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /reject refund/i })).not.toBeInTheDocument();
   });
+
+  it("provides a labelled conversation landmark and sends with the keyboard shortcut", async () => {
+    await renderChat();
+    expect(screen.getByRole("main")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /conversation/i })).toBeInTheDocument();
+    const input = screen.getByRole("textbox", { name: /message/i });
+    const user = userEvent.setup();
+    await user.type(input, "Keyboard support check");
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(await screen.findByText("Order QB-1005 is on the way.")).toBeInTheDocument();
+  });
 });
