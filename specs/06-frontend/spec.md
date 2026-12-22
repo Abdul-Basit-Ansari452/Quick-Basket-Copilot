@@ -62,7 +62,7 @@ FastAPI validation errors use HTTP 422; approval without a pending action uses 4
 - **F14:** Use a consistent design system with Tailwind tokens and shadcn/ui components where appropriate (buttons, cards, inputs, tables, badges, alerts, skeletons/dialogs); use Lucide icons with accessible names or decorative treatment.
 - **F15:** Support desktop, tablet, and mobile widths with readable typography, consistent spacing, contrast, visible focus, and semantic landmarks/headings.
 - **F16:** Read the API base URL from a public non-secret configuration value such as `NEXT_PUBLIC_API_BASE_URL`. No API key or model credential is present in browser source, environment variables, storage, or requests.
-- **F17:** Keep frontend state client-side and limited to the current demonstration. Persist only the chat thread ID/conversation as needed for continuity and observed pending approvals in session storage. Never persist customer content or approval data beyond the local demonstration session unless explicitly approved.
+- **F17:** Keep frontend state client-side and limited to the current demonstration. Persist only the chat thread ID/conversation as needed for continuity and observed pending approvals in session storage, using the frontend-owned key `quickbasket.pendingApprovals` for the approval queue. Never persist customer content or approval data beyond the local demonstration session unless explicitly approved.
 
 ## 6. Acceptance criteria (Given / When / Then)
 

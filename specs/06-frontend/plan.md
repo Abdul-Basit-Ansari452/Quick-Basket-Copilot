@@ -34,13 +34,14 @@ The current FastAPI app defines no CORS middleware. A normal Next.js development
 
 1. **Confirm integration prerequisites:** review actual endpoint schemas, choose the local origins, record the pending-queue and CORS limits; resolve required backend CORS approval before browser integration.
 2. **Frontend setup:** initialize `frontend/` with the specified stack, minimal dependencies, strict TypeScript, Tailwind, App Router, and test/build scripts. Preserve the Python project and root workflow.
-3. **Contract client and tests:** define types from the current Pydantic API models; implement mocked-fetch tests for success, validation/error statuses, and absence of credentials before visual pages.
-4. **Shared visual foundation:** configure shadcn/ui components, responsive layout tokens, typography, accessible navigation, buttons, cards, badges, tables, alerts, and skeletons.
-5. **Customer chat:** build `/chat`, thread state, new chat, message rendering/input, loading/error states, and status-only pending approval display. Test same-thread and rotated-thread requests.
-6. **Staff dashboard data:** build typed GET integrations and independent loading/empty/error states for tickets, refunds, and log summary. Use actual backend values only.
-7. **Staff approvals:** render locally observed pending requests; submit approve/reject with reason through existing `/approve`; process completed/next-pending outcomes without exposing controls on `/chat`.
-8. **Responsive/accessibility review:** test keyboard, screen-reader labels/live status, focus, contrast, narrow screens, staff warning, and customer/staff separation.
-9. **Verification:** run frontend unit/component tests, lint/typecheck, production build, and the existing `uv run pytest` backend regression suite. Inspect bundles and requests for secrets, ensure datasets/backend contracts unchanged, update tasks, review diff/status, and create one commit per task as required by project instructions.
+3. **Contract tests (RED):** write the named mocked-fetch tests for all current endpoint request and response contracts, HTTP/network failures, and credential absence. Verify the missing client causes implementation-related test failures without collection errors.
+4. **API client:** define frontend types from the current Pydantic models and implement typed calls to only the five existing API routes.
+5. **Shared visual foundation:** configure shadcn/ui components, responsive layout tokens, typography, accessible navigation, buttons, cards, badges, tables, alerts, and skeletons.
+6. **Customer chat:** build `/chat`, thread state, new chat, message rendering/input, loading/error states, and status-only pending approval display. Test same-thread and rotated-thread requests.
+7. **Staff dashboard data:** build typed GET integrations and independent loading/empty/error states for tickets, refunds, and log summary. Use actual backend values only.
+8. **Staff approvals:** render locally observed pending requests; submit approve/reject with reason through existing `/approve`; process completed/next-pending outcomes without exposing controls on `/chat`.
+9. **Responsive/accessibility review:** test keyboard, screen-reader labels/live status, focus, contrast, narrow screens, staff warning, and customer/staff separation.
+10. **Verification:** run frontend unit/component tests, lint/typecheck, production build, and the existing `uv run pytest` backend regression suite. Inspect bundles and requests for secrets, ensure datasets/backend contracts unchanged, update tasks, review diff/status, and create one commit per task as required by project instructions.
 
 ## 5. Verification commands
 
