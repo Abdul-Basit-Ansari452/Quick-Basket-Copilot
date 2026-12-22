@@ -9,7 +9,7 @@ Follow SDD/TDD in order. For each implementation task, first add its named faili
 ## Sequential tasks
 
 - [x] **1 (R19-c):** Add `test_R19c_schema_rejects_undocumented_classification_values`; implement `TicketTriage` with exactly the six contract fields and allowed category, priority, and language values. | `tests/test_triage.py`, `copilot/triage.py` | Done: 3 invalid-value cases pass.
-- [ ] **2 (R19-a, R19-d):** Add/use the structured-result and one-call tests; implement `triage_message(text, model)` using `with_structured_output(TicketTriage)` and post-processing. | `tests/test_triage.py`, `copilot/triage.py`
+- [x] **2 (R19-a, R19-d):** Use the structured-result and one-call tests; implement `triage_message(text, model)` using `with_structured_output(TicketTriage)` and post-processing. | `tests/test_triage.py`, `copilot/triage.py` | Done: structured result, one model call, and G7 input masking pass.
 - [ ] **3 (R20-a, R20-b):** Add `test_R20a_message_order_id_fills_model_miss` and `test_R20b_output_order_id_is_canonical_or_none`; implement message order-ID recovery and canonical/none validation. | `tests/test_triage.py`, `copilot/triage.py`
 - [ ] **4 (R21-a, R21-b):** Add `test_R21a_safety_terms_force_urgent_human` and `test_R21b_safety_substrings_do_not_trigger`; implement case-insensitive whole-word safety checks and required override. | `tests/test_triage.py`, `copilot/triage.py`
 - [ ] **5 (R22-a, R22-b):** Add `test_R22a_legal_public_terms_force_high_human` and `test_R22b_urgent_priority_is_preserved`; implement the documented high floor, human flag, and urgent preservation. | `tests/test_triage.py`, `copilot/triage.py`
@@ -29,4 +29,4 @@ Follow SDD/TDD in order. For each implementation task, first add its named faili
 
 ## Completion record
 
-- Task 1 completed: schema validation passed. Full suite remains RED for pending R19-a/d and R20–R23 behavior.
+- Tasks 1–2 criterion tests pass. Full suite remains RED for pending R19-b and R20–R23 behavior.
