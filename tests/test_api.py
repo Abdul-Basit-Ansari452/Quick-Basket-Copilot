@@ -248,6 +248,17 @@ def test_API11_invalid_requests_and_missing_approval_are_rejected_safely(tmp_pat
             "thread_id": "unknown", "decision": "maybe", "reason": "Reviewed",
         }).status_code == 422
         assert app.state.store.list_refunds() == []
+        failure = client.post("/chat", json={
+            "thread_id": "model-error", "message": "hello",
+        })
+        assert failure.status_code == 500
+        assert "FakeChatModel" not in failure.text
+        assert "ran out" not in failure.text
+    error_events = [
+        json.loads(line) for line in (tmp_path / "api.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert any(event.get("event") == "error" and event.get("where") == "api_chat"
+               for event in error_events)
 
 
 def test_API12_guardrails_and_privacy_are_preserved_over_http(tmp_path: Path) -> None:

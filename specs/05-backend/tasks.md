@@ -16,8 +16,9 @@ Execute tasks sequentially. For each behavior, write/run the named failing `Test
 - [x] **6 (API-05, API-06, API-07):** Implement `POST /approve`; resume exactly one interrupt keyed by its LangGraph interrupt ID, pass rejection reason to HITL, log the staff decision in the existing format, return any next pending approval, and preserve Store refund revalidation. Focused: `uv run pytest tests/test_api.py -k "API04 or API05 or API06 or API07 or API11"` (5 passed). | `copilot/api.py`, `tests/test_api.py`
 - [x] **7 (API-08, API-09):** Implement `GET /tickets` and `GET /refunds` over the current app Store; mask ticket summaries and verify read-only behavior. Focused: `uv run pytest tests/test_api.py -k "API08 or API09"` (2 passed). | `copilot/api.py`, `tests/test_api.py`
 - [x] **8 (API-10):** Implement `GET /logs/summary` by calling `summarize_logs` and validate its exact eight-field response. Focused: `uv run pytest tests/test_api.py -k "API10"` (1 passed). | `copilot/api.py`, `tests/test_api.py`
-- [ ] **9 (API-11, API-12):** Verify malformed requests, unknown/no-pending approval, guardrail refusal, PII masking, error responses, and absence of secret/raw personal data over HTTP. Fix defects without weakening tests. | `copilot/api.py`, `tests/test_api.py`
+- [x] **9 (API-11, API-12):** Verify malformed requests, unknown/no-pending approval, guardrail refusal, PII masking, generic error responses, and absence of secret/raw personal data over HTTP. Focused API suite: `uv run pytest tests/test_api.py` (12 passed). | `copilot/api.py`, `tests/test_api.py`
 - [ ] **10 (regression/manual verification):** Run full `uv run pytest`; verify all previous 183 tests and new API tests pass, no test reaches a network/model, no dataset changes, review all files and git status, and record manual commands/results. | All backend files
+
 
 
 ## Coverage checklist
