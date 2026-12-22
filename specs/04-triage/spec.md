@@ -47,7 +47,7 @@ Provide staff with a separate CLI command that classifies one customer message i
 | R19-c | `test_R19c_schema_rejects_undocumented_classification_values` | `TicketTriage` literal validation |
 | R19-d | `test_R19d_structured_model_is_called_once_with_triage_schema` | `triage_message` model invocation |
 | R20-a | `test_R20a_message_order_id_fills_model_miss` | Message ID extraction and normalization |
-| R20-b | `test_R20b_output_order_id_is_canonical_or_none` | Validate/canonicalize model ID |
+| R20-b | `test_R20b_output_order_id_is_canonical_or_none`; `test_R20b_canonical_model_order_id_is_preserved` | Validate/canonicalize model ID |
 | R21-a | `test_R21a_safety_terms_force_urgent_human` | Whole-word safety rule |
 | R21-b | `test_R21b_safety_substrings_do_not_trigger` | Whole-word matching boundary |
 | R22-a | `test_R22a_legal_public_terms_force_high_human` | Legal/public priority rule |

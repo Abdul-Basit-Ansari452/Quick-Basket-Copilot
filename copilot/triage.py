@@ -1,11 +1,13 @@
 """Structured ticket triage for the QuickBasket staff CLI."""
 
+import re
 from typing import Literal
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from pydantic import BaseModel
 
 from copilot.safety import mask_pii
+from copilot.store import normalize_order_id
 
 
 TicketCategory = Literal[
@@ -27,9 +29,15 @@ class TicketTriage(BaseModel):
 
 
 def apply_priority_rules(triage: TicketTriage, text: str) -> TicketTriage:
-    """Return an independent result for deterministic post-model rules."""
-    del text
-    return triage.model_copy()
+    """Apply deterministic order-ID and priority rules to a model result."""
+    match = re.search(r"(?<![A-Za-z0-9])#?QB[- ]?(\d{4})(?!\d)", text, re.IGNORECASE)
+    if match:
+        order_id = normalize_order_id(match.group(0))
+    elif triage.order_id is not None and re.fullmatch(r"QB-\d{4}", triage.order_id):
+        order_id = triage.order_id
+    else:
+        order_id = None
+    return triage.model_copy(update={"order_id": order_id})
 
 
 def triage_message(text: str, model: BaseChatModel) -> TicketTriage:

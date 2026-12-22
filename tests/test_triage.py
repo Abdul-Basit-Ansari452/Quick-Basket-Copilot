@@ -143,7 +143,7 @@ def test_R20b_output_order_id_is_canonical_or_none(model_id: str) -> None:
     assert triaged.order_id is None
 
 
-def test_R20c_canonical_model_order_id_is_preserved() -> None:
+def test_R20b_canonical_model_order_id_is_preserved() -> None:
     module = triage_module()
     result = valid_result(module, order_id="QB-1001")
     triaged = module.triage_message("Please help with my order", fake_model([result]))

@@ -37,7 +37,7 @@ Each criterion is tested before its corresponding behavior. Run the focused test
 | R19-c | `test_R19c_schema_rejects_undocumented_classification_values` | `TicketTriage` |
 | R19-d | `test_R19d_structured_model_is_called_once_with_triage_schema` | `triage_message` |
 | R20-a | `test_R20a_message_order_id_fills_model_miss` | `apply_priority_rules` |
-| R20-b | `test_R20b_output_order_id_is_canonical_or_none` | `apply_priority_rules` |
+| R20-b | `test_R20b_output_order_id_is_canonical_or_none`; `test_R20b_canonical_model_order_id_is_preserved` | `apply_priority_rules` |
 | R21-a | `test_R21a_safety_terms_force_urgent_human` | `apply_priority_rules` |
 | R21-b | `test_R21b_safety_substrings_do_not_trigger` | `apply_priority_rules` |
 | R22-a | `test_R22a_legal_public_terms_force_high_human` | `apply_priority_rules` |
