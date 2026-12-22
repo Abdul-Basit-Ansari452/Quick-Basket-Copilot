@@ -6,9 +6,10 @@ import { Activity, AlertTriangle, ClipboardList, Coins, RotateCcw, ShieldCheck }
 import AppShell from "@/components/app-shell";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getApprovals, getLogSummary, getRefunds, getTickets } from "@/lib/api";
+import { getApprovals, getLogSummary, getRefunds, getTickets, postApproval } from "@/lib/api";
 import type { LogSummary, PendingApproval, Refund, Ticket } from "@/lib/types";
 
 type Resource<T> = {
@@ -89,6 +90,9 @@ export default function StaffPage() {
   const [tickets, setTickets] = useState<Resource<Ticket[]>>(initialResource);
   const [refunds, setRefunds] = useState<Resource<Refund[]>>(initialResource);
   const [summary, setSummary] = useState<Resource<LogSummary>>(initialResource);
+  const [decisionReasons, setDecisionReasons] = useState<Record<string, string>>({});
+  const [busyThread, setBusyThread] = useState<string | null>(null);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -110,6 +114,35 @@ export default function StaffPage() {
     void load(getLogSummary, setSummary);
     return () => { active = false; };
   }, []);
+
+  async function decide(threadId: string, decision: "approve" | "reject") {
+    const reason = decisionReasons[threadId]?.trim() ?? "";
+    if (!reason || busyThread) return;
+    setDecisionError(null);
+    setBusyThread(threadId);
+    try {
+      const response = await postApproval({ thread_id: threadId, decision, reason });
+      setApprovals((current) => {
+        if (current.data === null) return current;
+        if (response.status === "approval_required" && response.approval) {
+          const next: PendingApproval = { thread_id: threadId, approval: response.approval };
+          const found = current.data.some((item) => item.thread_id === threadId);
+          return {
+            ...current,
+            data: found
+              ? current.data.map((item) => item.thread_id === threadId ? next : item)
+              : [...current.data, next],
+          };
+        }
+        return { ...current, data: current.data.filter((item) => item.thread_id !== threadId) };
+      });
+      setDecisionReasons((current) => ({ ...current, [threadId]: "" }));
+    } catch (error) {
+      setDecisionError(error instanceof Error ? error.message : "The staff decision could not be processed.");
+    } finally {
+      setBusyThread(null);
+    }
+  }
 
   const summaryEntries: Array<[keyof LogSummary, string]> = [
     ["messages_in", "Messages in"],
@@ -159,6 +192,7 @@ export default function StaffPage() {
               <p className="px-5 pb-5 text-sm text-muted-foreground">No pending approvals.</p>
             ) : (
               <div className="grid gap-3 px-5 pb-5">
+                {decisionError && <Alert className="border-destructive/30 bg-destructive/5 text-destructive">{decisionError}</Alert>}
                 {items.map(({ thread_id, approval }) => (
                   <article key={`${thread_id}-${approval.interrupt_id}`} className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -170,6 +204,41 @@ export default function StaffPage() {
                     </div>
                     <p className="mt-3 font-mono text-xs text-muted-foreground">Thread {thread_id}</p>
                     <DetailList details={approval.args} />
+                    <div className="mt-4 border-t border-amber-200/70 pt-4">
+                      <label htmlFor={`decision-reason-${thread_id}`} className="mb-1.5 block text-xs font-semibold">
+                        Decision reason
+                      </label>
+                      <textarea
+                        id={`decision-reason-${thread_id}`}
+                        aria-label={`Reason for ${thread_id}`}
+                        aria-required="true"
+                        value={decisionReasons[thread_id] ?? ""}
+                        onChange={(event) => setDecisionReasons((current) => ({
+                          ...current,
+                          [thread_id]: event.target.value,
+                        }))}
+                        rows={2}
+                        placeholder="Add a brief reason for this decision"
+                        className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      />
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          disabled={!decisionReasons[thread_id]?.trim() || busyThread !== null}
+                          onClick={() => void decide(thread_id, "approve")}
+                        >
+                          {busyThread === thread_id ? "Processing…" : "Approve refund"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={!decisionReasons[thread_id]?.trim() || busyThread !== null}
+                          onClick={() => void decide(thread_id, "reject")}
+                        >
+                          Reject refund
+                        </Button>
+                      </div>
+                    </div>
                   </article>
                 ))}
               </div>

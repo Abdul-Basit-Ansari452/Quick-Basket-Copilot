@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type StaffPage = () => React.JSX.Element;
 const pageModules = import.meta.glob("../app/staff/page.tsx");
+let scriptedApprovalResponse: unknown = null;
 async function renderStaff(): Promise<void> {
   const loader = pageModules["../app/staff/page.tsx"];
   if (!loader) throw new Error("Expected staff dashboard at app/staff/page.tsx");
@@ -19,6 +20,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  scriptedApprovalResponse = null;
   vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "http://127.0.0.1:8000");
   const pending = [{
     thread_id: "thread-demo-1",
@@ -31,7 +33,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.endsWith("/approve")) {
-      return new Response(JSON.stringify({
+      return new Response(JSON.stringify(scriptedApprovalResponse ?? {
         thread_id: "thread-demo-1", status: "completed", reply: "Refund approved.", approval: null,
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
@@ -68,7 +70,7 @@ describe("staff dashboard", () => {
     async (decision) => {
       await renderStaff();
       const user = userEvent.setup();
-      await user.type(screen.getByRole("textbox", { name: /reason/i }), "Reviewed by staff");
+      await user.type(await screen.findByRole("textbox", { name: /reason/i }), "Reviewed by staff");
       await user.click(screen.getByRole("button", { name: new RegExp(decision, "i") }));
       expect(fetch).toHaveBeenCalledWith(
         "http://127.0.0.1:8000/approve",
@@ -79,6 +81,17 @@ describe("staff dashboard", () => {
       );
     },
   );
+
+  it("requires a staff reason before sending a refund decision", async () => {
+    await renderStaff();
+    await screen.findByText(/pending refund approvals/i);
+    const action = await screen.findByRole("button", { name: /approve/i });
+    expect(action).toBeDisabled();
+    expect(fetch).not.toHaveBeenCalledWith(
+      "http://127.0.0.1:8000/approve",
+      expect.anything(),
+    );
+  });
 
   it("displays actual ticket records with category and priority", async () => {
     await renderStaff();
@@ -125,8 +138,20 @@ describe("staff dashboard", () => {
   });
 
   it("retains a second approval returned by the backend after a decision", async () => {
+    scriptedApprovalResponse = {
+      thread_id: "thread-demo-1", status: "approval_required", reply: null,
+      approval: {
+        interrupt_id: "interrupt-2", tool: "issue_refund",
+        args: { order_id: "QB-1002", sku: "G-203", reason: "damaged" },
+        description: "A second item needs separate review.",
+      },
+    };
     await renderStaff();
-    expect(screen.getByText(/pending refund approvals/i)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: /reason/i }), "Reviewed item one");
+    await user.click(screen.getByRole("button", { name: /approve/i }));
+    expect(await screen.findByText(/QB-1002/)).toBeInTheDocument();
+    expect(screen.getByText("A second item needs separate review.")).toBeInTheDocument();
   });
 
   it("warns that staff approval is unauthenticated in this local demonstration", async () => {
