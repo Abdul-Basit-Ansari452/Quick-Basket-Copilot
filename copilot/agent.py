@@ -15,6 +15,7 @@ from langchain.agents.middleware import (
     hook_config,
 )
 from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.callbacks.manager import dispatch_custom_event
 from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, ToolMessage
 from langchain_core.tools import BaseTool, tool
 from langgraph.checkpoint.memory import InMemorySaver
@@ -36,18 +37,32 @@ class _ApprovalLoggingMiddleware(HumanInTheLoopMiddleware):
 
     def __init__(
         self, log_path: str | Path, interrupt_mode: Literal["batched", "per_call"] = "batched",
+        tracer: Any = None,
     ) -> None:
         super().__init__(
             interrupt_on={"issue_refund": {"allowed_decisions": ["approve", "reject"]}},
             interrupt_mode=interrupt_mode,
         )
         self.log_path = log_path
+        self._tracer = tracer
         self._turn_middleware: Any = None
 
     def _process_decision(
         self, decision: dict[str, Any], tool_call: dict[str, Any], config: Any,
     ) -> tuple[Any, Any]:
         result = super()._process_decision(decision, tool_call, config)
+        if self._tracer is not None:
+            thread_id = str(
+                config.get("configurable", {}).get("thread_id")
+                or get_config().get("configurable", {}).get("thread_id", "")
+            )
+            self._tracer.record_thread_outcome(thread_id, "completed", decision.get("type"))
+        try:
+            dispatch_custom_event(
+                "staff_decision", {"type": decision.get("type")}, config=config,
+            )
+        except RuntimeError:
+            pass
         if self._turn_middleware is not None:
             thread_id = str(config.get("configurable", {}).get("thread_id", ""))
             self._turn_middleware._model_calls[thread_id] = 0
@@ -60,6 +75,25 @@ class _ApprovalLoggingMiddleware(HumanInTheLoopMiddleware):
             reason=decision.get("message", ""),
         )
         return result
+
+    def wrap_tool_call(
+        self, request: ToolCallRequest, handler: Callable[[ToolCallRequest], Any],
+    ) -> Any:
+        if request.tool_call.get("name") == "issue_refund":
+            if self._tracer is not None:
+                thread_id = str(
+                    request.runtime.config.get("configurable", {}).get("thread_id")
+                    or get_config().get("configurable", {}).get("thread_id", "")
+                )
+                self._tracer.record_thread_outcome(thread_id, "approval_required")
+            try:
+                dispatch_custom_event(
+                    "approval_required", {"outcome": "approval_required"},
+                    config=request.runtime.config,
+                )
+            except RuntimeError:
+                pass
+        return super().wrap_tool_call(request, handler)
 
     def _resolve_per_call(self, request: ToolCallRequest) -> Any:
         """Reset this thread's turn budget once a resumed approval is resolved."""
@@ -109,9 +143,10 @@ class _ToolActivityMiddleware(AgentMiddleware):
 class _TurnLoggingMiddleware(AgentMiddleware):
     """Log one incoming customer message and one completed reply per turn."""
 
-    def __init__(self, log_path: str | Path) -> None:
+    def __init__(self, log_path: str | Path, tracer: Any = None) -> None:
         super().__init__()
         self.log_path = log_path
+        self._tracer = tracer
         self._store: Store | None = None
         self._blocked: dict[str, int] = {}
         self._flagged: set[str] = set()
@@ -129,6 +164,16 @@ class _TurnLoggingMiddleware(AgentMiddleware):
         text = str(messages[-1].content)
         reason = check_input(text)
         if reason:
+            if self._tracer is not None:
+                self._tracer.record_thread_outcome(thread_id, "guardrail_blocked")
+            try:
+                dispatch_custom_event(
+                    "guardrail_blocked", {"outcome": "guardrail_blocked"},
+                    config=get_config(),
+                )
+            except RuntimeError:
+                # Blocking must not depend on trace availability.
+                pass
             log_event(self.log_path, "guardrail_blocked", "WARNING", thread_id=thread_id,
                       rule=reason, text=mask_pii(text)[:200])
             self._blocked[thread_id] = self._blocked.get(thread_id, 0) + 1
@@ -158,6 +203,8 @@ class _TurnLoggingMiddleware(AgentMiddleware):
         if isinstance(message, AIMessage):
             attempts = self._refund_attempts.get(thread_id, 0)
             refund_calls = [call for call in message.tool_calls if call.get("name") == "issue_refund"]
+            if refund_calls and self._tracer is not None:
+                self._tracer.record_thread_outcome(thread_id, "approval_required")
             attempts += len(refund_calls)
             self._refund_attempts[thread_id] = attempts
             if attempts > 2:
@@ -281,9 +328,12 @@ def _build_agent(
 ) -> Any:
     """Share tools, prompt, safety middleware, and logging between agent entrypoints."""
     thread_memory = checkpointer if checkpointer is not None else InMemorySaver()
-    turn_logging = _TurnLoggingMiddleware(log_path)
+    from copilot.tracing import create_privacy_tracer
+
+    tracer = create_privacy_tracer()
+    turn_logging = _TurnLoggingMiddleware(log_path, tracer)
     turn_logging._store = store
-    approval_logging = _ApprovalLoggingMiddleware(log_path, interrupt_mode=approval_mode)
+    approval_logging = _ApprovalLoggingMiddleware(log_path, interrupt_mode=approval_mode, tracer=tracer)
     approval_logging._turn_middleware = turn_logging
     pii_middleware = [
         PIIMiddleware("phone", strategy="redact", detector=r"(?<![\w+])(?:\+92[ -]*3\d{2}[ -]*\d{7}|03\d{2}[ -]*\d{7})(?!\d)", apply_to_output=True),
@@ -291,7 +341,7 @@ def _build_agent(
         PIIMiddleware("email", strategy="redact", detector=r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", apply_to_output=True),
         PIIMiddleware("card", strategy="redact", detector=r"(?<!\d)(?:\d{16}|\d{4}(?:[ -]\d{4}){3})(?!\d)", apply_to_output=True),
     ]
-    return create_agent(
+    agent = create_agent(
         model=model,
         tools=_store_tools(store),
         system_prompt=_system_prompt(),
@@ -303,3 +353,6 @@ def _build_agent(
             _ToolActivityMiddleware(log_path),
         ],
     )
+    # The optional tracer is a LangChainTracer subtype with a strict payload
+    # projection. Never attach LangChain's default unsanitized exporter.
+    return agent.with_config({"callbacks": [tracer]}) if tracer is not None else agent
