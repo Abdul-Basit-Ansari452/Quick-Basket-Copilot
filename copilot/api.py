@@ -12,7 +12,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from copilot.agent import build_api_agent
 from copilot.config import get_model
-from copilot.logs import log_event
+from copilot.logs import log_event, summarize_logs
 from copilot.safety import mask_pii
 from copilot.store import Store
 
@@ -261,7 +261,8 @@ def create_app(
 
     @application.get("/logs/summary", response_model=LogSummaryResponse)
     def log_summary() -> LogSummaryResponse:
-        raise HTTPException(status_code=501, detail="Log summary endpoint is not implemented yet.")
+        """Return the existing summary counters without changing log format."""
+        return LogSummaryResponse(**summarize_logs(application.state.log_path))
 
     return application
 
