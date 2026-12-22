@@ -2,15 +2,15 @@
 
 - Spec: `specs/05-backend/spec.md`
 - Plan: `specs/05-backend/plan.md`
-- Status: Draft; no backend code or tests implemented
+- Status: Implementation in progress; tasks 1–3 complete
 
 Execute tasks sequentially. For each behavior, write/run the named failing `TestClient` test before implementing it, then run the focused test and `uv run pytest`. Tests use `FakeChatModel`, temporary log files, and no network. Preserve the existing console agent, all Feature 1–4 tests, approval gates, and supplied data.
 
 ## Sequential tasks
 
-- [ ] **1 (dependencies):** Add FastAPI and Uvicorn as runtime dependencies and HTTPX as a test dependency using uv; run `uv sync` and the existing full suite. | `pyproject.toml`, `uv.lock`
-- [ ] **2 (API-01–API-12 RED phase):** Create `tests/test_api.py` with all named endpoint, state, approval, validation, privacy, guardrail, and summary tests mapped below. Verify failures are implementation-related while the existing 183 tests remain passing. | `tests/test_api.py`
-- [ ] **3 (API-01, API-11):** Implement `create_app`, app-scoped Store/agent/checkpointer state, lazy configured model resolution, and Pydantic request/response models; verify fake injection and app-instance isolation. | `copilot/api.py`, `tests/test_api.py`
+- [x] **1 (dependencies):** Add FastAPI and Uvicorn as runtime dependencies and HTTPX as a test dependency using uv; run `uv sync` and the existing full suite. | `pyproject.toml`, `uv.lock`
+- [x] **2 (API-01–API-12 RED phase):** Create `tests/test_api.py` with all named endpoint, state, approval, validation, privacy, guardrail, and summary tests mapped below. Verify failures are implementation-related while the existing 183 tests remain passing. | `tests/test_api.py`
+- [x] **3 (API-01, API-11):** Implement `create_app`, app-scoped Store/agent/checkpointer state, lazy configured model resolution, and Pydantic request/response models; verify fake injection, app-instance isolation, and request validation / safe 409 handling. Focused: `uv run pytest tests/test_api.py -k "API01 or API11"` (2 passed). | `copilot/api.py`, `tests/test_api.py`
 - [ ] **4 (API-02, API-03):** Implement normal `POST /chat` handling with the supplied `thread_id`; verify completed reply shape, same-thread memory, and different-thread isolation. | `copilot/api.py`, `tests/test_api.py`
 - [ ] **5 (API-04, API-07):** Implement API per-call HITL approval flow and pending-approval responses; verify details are masked and no refund executes before a decision. | `copilot/api.py`, `copilot/agent.py`, `tests/test_api.py`
 - [ ] **6 (API-05, API-06, API-07):** Implement `POST /approve`; resume exactly one interrupt keyed by its LangGraph interrupt ID, pass rejection reason to HITL, log the staff decision in the existing format, return any next pending approval, and preserve Store refund revalidation. | `copilot/api.py`, `tests/test_api.py`

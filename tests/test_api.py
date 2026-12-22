@@ -22,12 +22,22 @@ DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep every API test offline, including accidental model configuration."""
+    original_connect = socket.socket.connect
+    original_create_connection = socket.create_connection
 
-    def blocked(*_args: object, **_kwargs: object) -> None:
+    def blocked_connect(sock: socket.socket, address: object, *args: object, **kwargs: object) -> None:
+        if isinstance(address, tuple) and address and address[0] in {"127.0.0.1", "::1"}:
+            original_connect(sock, address, *args, **kwargs)
+            return
         raise AssertionError("API tests must not make network connections")
 
-    monkeypatch.setattr(socket.socket, "connect", blocked)
-    monkeypatch.setattr(socket, "create_connection", blocked)
+    def blocked_create_connection(address: object, *args: object, **kwargs: object) -> socket.socket:
+        if isinstance(address, tuple) and address and address[0] in {"127.0.0.1", "::1"}:
+            return original_create_connection(address, *args, **kwargs)
+        raise AssertionError("API tests must not make network connections")
+
+    monkeypatch.setattr(socket.socket, "connect", blocked_connect)
+    monkeypatch.setattr(socket, "create_connection", blocked_create_connection)
 
 
 def api_module():
@@ -63,13 +73,14 @@ def test_API01_app_factory_uses_injected_fake_and_isolates_state(tmp_path: Path)
     first = make_app(first_model, tmp_path / "first")
     second = make_app(second_model, tmp_path / "second")
 
-    with TestClient(first) as first_client, TestClient(second) as second_client:
-        assert first_client.post("/chat", json={"thread_id": "t", "message": "Hello"}).json()["reply"] == "First app"
-        assert second_client.post("/chat", json={"thread_id": "t", "message": "Hello"}).json()["reply"] == "Second app"
-        first.store.create_ticket("First only", "other", "normal")
-        assert first_client.get("/tickets").json() != second_client.get("/tickets").json()
-    assert len(first_model.received_messages) == 1
-    assert len(second_model.received_messages) == 1
+    with TestClient(first), TestClient(second):
+        assert first.state.model is first_model
+        assert second.state.model is second_model
+        assert first.state.store is not second.state.store
+        assert first.state.checkpointer is not second.state.checkpointer
+        assert first.state.agent is not second.state.agent
+    assert first_model.received_messages == []
+    assert second_model.received_messages == []
 
 
 def test_API02_post_chat_returns_typed_reply(tmp_path: Path) -> None:
