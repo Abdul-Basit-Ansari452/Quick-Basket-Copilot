@@ -2,14 +2,14 @@
 
 - Spec: `specs/07-tracing/spec.md`
 - Plan: `specs/07-tracing/plan.md`
-- Status: Planning complete; all implementation tasks pending approval
+- Status: In progress; tasks 1-2 complete, implementation tasks pending
 
 Follow SDD/TDD sequentially. Write a named offline test before each implementation task. After each implementation task, run `uv run pytest`, verify the task's acceptance criteria, review the diff, update this checklist, and create a separate task-specific commit. Use `FakeChatModel`; force external tracing off in automated tests. Do not expose credentials or unmasked personal data. Preserve the existing API, tools, logs, guardrails, and refund approval flow.
 
 ## Sequential tasks
 
-- [ ] **1 (T1):** Add offline tests for unset/false tracing behavior and environment-only credential configuration. | `tests/test_tracing.py` | Done when both tests fail only because tracing configuration behavior is not implemented/testable.
-- [ ] **2 (T1, T2):** Inspect installed LangChain/LangSmith package versions and supported current tracing/callback APIs; verify the existing transitive dependency supports automatic agent/model/tool tracing. Record the selected supported API and any dependency decision in `plan.md`. | `specs/07-tracing/plan.md`, package metadata | Done when the design uses documented installed APIs and introduces no unnecessary dependency.
+- [x] **1 (T1):** Add offline tests for unset/false tracing behavior and environment-only credential configuration. | `tests/test_tracing.py` | Done: tracing flags and environment-only key loading pass; the RED privacy checks identify missing safe trace payload handling.
+- [x] **2 (T1, T2, T5):** Inspect installed LangChain/LangSmith versions and supported tracing callback APIs; verify LangSmith is already present transitively. Record the selected privacy-boundary approach and dependency decision. | `specs/07-tracing/plan.md`, package metadata | Done: versions/signatures inspected; default tracer is unsuitable because it captures raw outer inputs; no dependency added.
 - [ ] **3 (T1):** Verify LangChain reads `LANGSMITH_TRACING` and `LANGSMITH_API_KEY` through the existing dotenv/config lifecycle; add only the minimal configuration wiring needed for unset/false to disable tracing and enabled mode to use the environment key. Never log or hard-code the key. | `copilot/config.py`, `.env.example` only if needed | Done when Task 1 passes and model/provider configuration is unchanged.
 - [ ] **4 (T2):** Add a local fake-sink test for agent, model, and tool trace structure and outcomes using `FakeChatModel`. | `tests/test_tracing.py` | Done when the test proves structural coverage without a network call.
 - [ ] **5 (T2):** Wire supported LangSmith tracing into the existing `create_agent` execution without changing public agent/API/CLI contracts or tool behavior. | `copilot/agent.py` | Done when Task 4 passes and model/tool fake execution remains unchanged.

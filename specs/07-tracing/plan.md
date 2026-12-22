@@ -7,7 +7,9 @@
 
 Use LangChain's existing LangSmith tracing integration, enabled only by `LANGSMITH_TRACING=true` and authenticated from `LANGSMITH_API_KEY`. The tracing package is already available through the installed LangChain dependency; verify dependency metadata before considering any direct dependency change. Keep unset/false tracing fully offline.
 
-The inspected environment has LangSmith 0.18.1, and LangChain's tracing support is already present as a transitive dependency. Before relying on automatic tracing, inspect the installed LangChain version and supported callback/privacy APIs. Establish a trace-safe boundary for the parent agent run and every nested model, tool, guardrail, and human-approval run. Export only safe, minimized payloads and structural metadata; do not assume the existing middleware's customer-facing masking prevents the outer tracing callback from observing raw inputs. If safe redaction cannot be demonstrated, leave tracing disabled until that boundary is corrected.
+The inspected environment has LangChain 1.7.1, LangChain Core 1.9.6, and LangSmith 0.18.1. `langsmith.utils.tracing_is_enabled()` reads the supported environment flags, and the existing dependency graph already includes the tracing SDK. LangChain's default tracer builds each `Run` from callback start/end inputs and outputs before posting it; the RED tests confirmed that the parent graph run still sees raw blocked input and personal data. Therefore automatic tracing cannot be enabled with the default callback handler.
+
+Use a `LangChainTracer` subclass installed on the compiled agent as its callback when tracing is enabled. Override the current public callback entrypoints (`on_chain_start/end/error`, `on_chat_model_start`, `on_llm_end/error`, `on_tool_start/end/error`, and custom-event handling) to replace content payloads with safe summaries before delegating to LangChain. Retain run type/name, timing, safe status, static tool/model structure, and a stable non-identifying thread correlation token. Do not mutate global tracer factories. The subclass must be an instance of `LangChainTracer` so LangChain's environment auto-tracing hook recognizes it and does not attach a second unsanitized default tracer. Build it only when `LANGSMITH_TRACING=true` and a non-empty `LANGSMITH_API_KEY` is configured; otherwise leave the agent unwrapped and operational. Use an injected local fake client in tests.
 
 ## 2. Proposed architecture
 
@@ -28,7 +30,7 @@ trace-safe callback/projection for parent and child runs -> LangSmith (only when
 ```
 
 - Keep the existing `create_agent`, model configuration, API/CLI invocation contracts, tool implementations, checkpointer, refund approval middleware, and local JSONL logs.
-- Prefer automatic LangChain instrumentation when it can meet trace-privacy criteria. Otherwise use the current supported callback/tracing-context API to sanitize before persistence and prevent a second unsanitized automatic trace. Confirm from installed source/docs which parent/child callbacks must be covered; do not rely on undocumented internals or global monkeypatches.
+- Use a per-agent privacy tracer subclass at the supported callback boundary. It must sanitize all callback data before `Run` creation/persistence and suppress arbitrary metadata, tags, exception text, raw inputs, model generations, tool arguments/results, and approval free text. Since the callback class is a `LangChainTracer` subtype, verify it prevents a duplicate default LangChain tracer when environment tracing is enabled.
 - Trace the execution graph, component/run names, timings, success/error and safe guardrail/approval outcome metadata. Do not place customer message text, customer names, tool arguments/results, order/customer identifiers, approval free text, environment values, or credentials in trace metadata. If payload details are necessary to satisfy trace visibility, they must first pass the verified privacy projection.
 - Preserve one conversation correlation across a refund interrupt and resume using the existing thread configuration. Approval and refund behavior remain owned by current Feature 2/3 code.
 - Do not add a dependency if the supported tracing API is already provided by installed LangChain/LangSmith transitive dependencies. Any dependency change requires evidence from resolver metadata and a separate setup task.
@@ -38,10 +40,11 @@ trace-safe callback/projection for parent and child runs -> LangSmith (only when
 | File | New or changed | Purpose |
 |---|---|---|
 | `.env.example` | Existing settings; change only if required by approved assignment | Keep `LANGSMITH_TRACING=true` and empty `LANGSMITH_API_KEY` placeholders; no populated secrets. |
-| `copilot/config.py` | Possible change after API review | Ensure dotenv/environment configuration is available before tracing is initialized; keep model creation unchanged. |
-| `copilot/agent.py` | Possible change after trace privacy review | Connect safe trace metadata or a supported privacy-aware callback to the existing agent without changing tool/guardrail/HITL behavior. |
+| `copilot/tracing.py` | New | Read opt-in env settings and create a privacy-safe LangChain tracer only when enabled and configured; provide a local fake-client seam for tests. |
+| `copilot/agent.py` | Changed | Attach the privacy tracer to the existing compiled agent only when available; preserve public agent/API/CLI contracts. |
+| `copilot/config.py` | Reused; minimal change only if needed | `get_model()` already calls `load_dotenv()` before the CLI/API constructs the agent. Keep model creation unchanged. |
 | `copilot/api.py`, `copilot/cli.py` | Change only if invocation-boundary sanitization is required | Ensure every agent invocation path uses the same trace-safe boundary. Preserve external request/response and CLI contracts. |
-| `tests/test_tracing.py` | New | Offline tests for config, trace structure, privacy, disabled tracing, and guardrail/refund traces using `FakeChatModel` and a local capture sink. |
+| `tests/test_tracing.py` | Existing RED tests; adjust only to use injected fake trace client if needed | Offline tests for config, trace structure, privacy, disabled tracing, and guardrail/refund traces using `FakeChatModel` and a local capture sink. |
 | `specs/07-tracing/spec.md` | New | Requirements, criteria, and test mapping. |
 | `specs/07-tracing/plan.md` | New | Architecture and implementation order. |
 | `specs/07-tracing/tasks.md` | New | Sequential test-first work checklist. |
