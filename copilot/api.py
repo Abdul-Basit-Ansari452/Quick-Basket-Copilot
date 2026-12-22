@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from langchain_core.messages import AIMessage
+from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -196,8 +197,54 @@ def create_app(
             raise HTTPException(status_code=500, detail="The support request could not be completed.") from exc
 
     @application.post("/approve", response_model=ChatResponse)
-    def approve(_request: ApproveRequest) -> ChatResponse:
-        raise HTTPException(status_code=409, detail="No pending approval for this thread.")
+    def approve(request: ApproveRequest) -> ChatResponse:
+        """Resume exactly the pending refund interrupt recorded for this thread."""
+        interrupt_id = application.state.pending_approvals.get(request.thread_id)
+        if interrupt_id is None:
+            raise HTTPException(status_code=409, detail="No pending approval for this thread.")
+        decision: dict[str, str] = {"type": request.decision}
+        if request.decision == "reject":
+            decision["message"] = request.reason
+        try:
+            result = application.state.agent.invoke(
+                Command(resume={interrupt_id: decision}),
+                config={"configurable": {"thread_id": request.thread_id}},
+            )
+            log_event(
+                application.state.log_path,
+                "approval",
+                thread_id=request.thread_id,
+                tool="issue_refund",
+                decision=request.decision,
+                reason=request.reason,
+            )
+            if result.get("__interrupt__"):
+                return _pending_response(application, request.thread_id, result)
+            application.state.pending_approvals.pop(request.thread_id, None)
+            messages = result.get("messages", [])
+            reply = next(
+                (str(message.content) for message in reversed(messages)
+                 if isinstance(message, AIMessage)),
+                "",
+            )
+            return ChatResponse(
+                thread_id=request.thread_id,
+                status="completed",
+                reply=reply,
+                approval=None,
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            log_event(
+                application.state.log_path,
+                "error",
+                level="ERROR",
+                thread_id=request.thread_id,
+                where="api_approve",
+                error="Approval continuation failed.",
+            )
+            raise HTTPException(status_code=500, detail="The approval could not be processed.") from exc
 
     @application.get("/tickets", response_model=list[TicketResponse])
     def tickets() -> list[TicketResponse]:
