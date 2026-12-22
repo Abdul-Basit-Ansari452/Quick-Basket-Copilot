@@ -2,7 +2,7 @@
 
 - Spec: `specs/06-frontend/spec.md`
 - Plan: `specs/06-frontend/plan.md`
-- Status: Setup and initial RED suite complete; integration test update pending before implementation
+- Status: Backend integration prerequisite complete; frontend implementation pending
 
 Follow SDD/TDD in sequence. Use mocked backend responses matching Pydantic contracts. Never call a real model/API in tests. Preserve business rules, privacy, guardrails, and refund approval. Staff access remains unauthenticated and is for trusted local demonstration only.
 
@@ -12,7 +12,7 @@ Follow SDD/TDD in sequence. Use mocked backend responses matching Pydantic contr
 - [x] **2 (frontend setup):** Initialize `frontend/` with Next.js App Router, TypeScript, Tailwind, shadcn/ui, Lucide, Vitest, and lint/typecheck/build scripts. Configure only public backend URL. | `frontend/`
 - [x] **3 (initial RED tests):** Add 29 mocked-fetch/component tests for existing endpoint con
 tracts, chat, staff records, approvals, loading/error behavior, and credential absence. Initial run: 29 failures expected because implementation modules/pages were absent. | `frontend/tests/`
-- [ ] **4 (integration contract tests and backend):** Add tests for read-only `/approvals` (including listing, privacy, no mutation, removal after decision) and allowed/disallowed CORS preflight. Implement the approved endpoint and explicit allowlist; preserve the original five contracts and HITL flow. Run all Python tests and commit this backend integration separately. | `tests/test_api.py`, `copilot/api.py`, `specs/05-backend/`
+- [x] **4 (backend/frontend integration):** Add and pass RED tests for read-only `/approvals` (listing, privacy, no mutation, removal after decision), explicit CORS allowlist, denied origins, and wildcard rejection. Implement the endpoint and CORS allowlist while preserving five existing contracts and HITL flow. `tests/test_api.py`: 15 passed; complete Python suite: 198 passed. Commits: `d0ea0ca` specifications/tests, `d1e82bb` backend integration. | `tests/test_api.py`, `copilot/api.py`, `specs/05-backend/`
 - [ ] **5 (API client):** Implement typed client calls to `/chat`, `/approve`, `/approvals`, `/tickets`, `/refunds`, and `/logs/summary`; support safe HTTP/network errors. | `frontend/lib/api.ts`, `frontend/lib/types.ts`
 - [ ] **6 (design system):** Add shared responsive shell, typography, spacing, color, buttons, cards, inputs, badges, alerts, loading skeletons, tables, navigation, and icons with accessible focus and labels. | `frontend/components/`, `frontend/app/globals.css`
 - [ ] **7 (customer chat):** Build chat messages, same-thread conversation, new chat, loading/typing/error states, and neutral pending staff-review status. No decision controls or approval details. | `frontend/app/chat/`, `frontend/components/`, tests

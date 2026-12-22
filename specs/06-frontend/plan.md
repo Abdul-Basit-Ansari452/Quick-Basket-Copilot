@@ -1,7 +1,7 @@
 # Plan: Professional Frontend
 
 - Spec: `specs/06-frontend/spec.md`
-- Status: Integration test updates in progress; implementation pending
+- Status: Backend integration prerequisite verified; frontend implementation pending
 
 ## 1. Approach
 
