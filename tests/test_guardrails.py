@@ -178,7 +178,9 @@ def test_G8a_approval_gate_still_precedes_refund(tmp_path: Path) -> None:
 
 
 def test_G9a_ninth_model_call_is_stopped(tmp_path: Path) -> None:
-    model = FakeChatModel(replies=[AIMessage(content="again") for _ in range(10)])
+    model = FakeChatModel(replies=[AIMessage(content="", tool_calls=[{
+        "name": "find_products", "args": {"query": "tea"}, "id": f"loop-{i}",
+    }]) for i in range(10)])
     agent = build_agent(model, new_store(), log_path=tmp_path / "log.jsonl")
     result = run(agent, "Please keep calling yourself")
     assert len(model.received_messages) <= 8
@@ -188,20 +190,34 @@ def test_G9a_ninth_model_call_is_stopped(tmp_path: Path) -> None:
 def test_G9b_third_refund_attempt_is_stopped_per_thread(tmp_path: Path) -> None:
     args = {"order_id": "QB-1001", "sku": "F-102", "reason": "damaged"}
     replies = []
-    for i in range(3):
+    for i in range(2):
         replies.extend([AIMessage(content="", tool_calls=[{
             "name": "issue_refund", "args": args, "id": f"refund-{i}",
         }]), AIMessage(content="Refund done")])
+    replies.append(AIMessage(content="", tool_calls=[{
+        "name": "issue_refund", "args": args, "id": "refund-limit-third",
+    }]))
+    replies.append(AIMessage(content="", tool_calls=[{
+        "name": "issue_refund", "args": args, "id": "refund-other",
+    }]))
+    replies.append(AIMessage(content="Refund declined"))
     model = FakeChatModel(replies=replies)
-    agent = build_agent(model, new_store(), log_path=tmp_path / "log.jsonl")
+    store = new_store()
+    agent = build_agent(model, store, log_path=tmp_path / "log.jsonl")
     for index in range(2):
         paused = run(agent, f"Refund {index}", "refund-limit")
         assert paused.get("__interrupt__")
-        agent.invoke(Command(resume={"decisions": [{"type": "reject", "message": "No"}]}),
+        decision = {"type": "approve"} if index == 0 else {"type": "reject", "message": "No"}
+        agent.invoke(Command(resume={"decisions": [decision]}),
                      config={"configurable": {"thread_id": "refund-limit"}})
+    assert len(store.list_refunds()) == 1
     result = run(agent, "Refund third time", "refund-limit")
     assert "limit" in str(result["messages"][-1].content).casefold()
     assert len(model.received_messages) <= 5
+    separate_thread = run(agent, "Refund once", "refund-other")
+    assert separate_thread.get("__interrupt__")
+    agent.invoke(Command(resume={"decisions": [{"type": "reject", "message": "No"}]}),
+                 config={"configurable": {"thread_id": "refund-other"}})
 
 
 def test_G9c_model_limit_resets_after_staff_resume(tmp_path: Path) -> None:
