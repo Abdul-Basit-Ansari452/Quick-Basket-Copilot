@@ -21,6 +21,10 @@ SAFETY_TERMS = (
     "poisoning", "vomit", "vomiting", "sick", "hospital", "aag", "dhuan",
     "dhuaan", "bimar", "bimaar", "ulti",
 )
+LEGAL_PUBLIC_TERMS = (
+    "lawyer", "wakeel", "court", "police", "legal", "viral", "social media",
+    "facebook", "tiktok",
+)
 
 
 class TicketTriage(BaseModel):
@@ -45,8 +49,21 @@ def apply_priority_rules(triage: TicketTriage, text: str) -> TicketTriage:
         order_id = None
     updates: dict[str, str | bool | None] = {"order_id": order_id}
     safety_pattern = r"(?<!\w)(?:" + "|".join(re.escape(term) for term in SAFETY_TERMS) + r")(?!\w)"
-    if re.search(safety_pattern, text, flags=re.IGNORECASE):
-        updates.update(priority="urgent", needs_human=True)
+    legal_public_pattern = (
+        r"(?<!\w)(?:" + "|".join(re.escape(term) for term in LEGAL_PUBLIC_TERMS) + r")(?!\w)"
+    )
+    safety_match = re.search(safety_pattern, text, flags=re.IGNORECASE) is not None
+    legal_public_match = re.search(legal_public_pattern, text, flags=re.IGNORECASE) is not None
+    priority = "urgent" if safety_match else triage.priority
+    needs_human = triage.needs_human
+    if safety_match:
+        needs_human = True
+    if legal_public_match:
+        if priority not in {"high", "urgent"}:
+            priority = "high"
+        needs_human = True
+    if safety_match or legal_public_match:
+        updates.update(priority=priority, needs_human=needs_human)
     return triage.model_copy(update=updates)
 
 
