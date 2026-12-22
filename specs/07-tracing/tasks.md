@@ -1,0 +1,22 @@
+# Tasks: LangSmith Tracing
+
+- Spec: `specs/07-tracing/spec.md`
+- Plan: `specs/07-tracing/plan.md`
+- Status: Planning complete; all implementation tasks pending approval
+
+Follow SDD/TDD sequentially. Write a named offline test before each implementation task. After each implementation task, run `uv run pytest`, verify the task's acceptance criteria, review the diff, update this checklist, and create a separate task-specific commit. Use `FakeChatModel`; force external tracing off in automated tests. Do not expose credentials or unmasked personal data. Preserve the existing API, tools, logs, guardrails, and refund approval flow.
+
+## Sequential tasks
+
+- [ ] **1 (T1):** Add offline tests for unset/false tracing behavior and environment-only credential configuration. | `tests/test_tracing.py` | Done when both tests fail only because tracing configuration behavior is not implemented/testable.
+- [ ] **2 (T1, T2):** Inspect installed LangChain/LangSmith package versions and supported current tracing/callback APIs; verify the existing transitive dependency supports automatic agent/model/tool tracing. Record the selected supported API and any dependency decision in `plan.md`. | `specs/07-tracing/plan.md`, package metadata | Done when the design uses documented installed APIs and introduces no unnecessary dependency.
+- [ ] **3 (T1):** Verify LangChain reads `LANGSMITH_TRACING` and `LANGSMITH_API_KEY` through the existing dotenv/config lifecycle; add only the minimal configuration wiring needed for unset/false to disable tracing and enabled mode to use the environment key. Never log or hard-code the key. | `copilot/config.py`, `.env.example` only if needed | Done when Task 1 passes and model/provider configuration is unchanged.
+- [ ] **4 (T2):** Add a local fake-sink test for agent, model, and tool trace structure and outcomes using `FakeChatModel`. | `tests/test_tracing.py` | Done when the test proves structural coverage without a network call.
+- [ ] **5 (T2):** Wire supported LangSmith tracing into the existing `create_agent` execution without changing public agent/API/CLI contracts or tool behavior. | `copilot/agent.py` | Done when Task 4 passes and model/tool fake execution remains unchanged.
+- [ ] **6 (T3, T5):** Add tests for blocked attack trace visibility, absence of a model run, and redaction of attack text, R5 PII, and secrets across root and child payloads. | `tests/test_tracing.py` | Done when the tests inspect the complete locally captured run tree.
+- [ ] **7 (T3, T5):** Implement/verify the supported trace-safe payload boundary. Remove or mask personal/customer content from all exported parent and nested inputs, outputs, metadata, tool and interrupt values; preserve safe structural guardrail outcomes. | `copilot/agent.py` and invocation boundary only as required | Done when Task 6 passes and existing guardrail behavior/log masking is unchanged.
+- [ ] **8 (T4, T5):** Add fake-model tests for refund interrupt and approve/reject continuation correlation, privacy, and unchanged human approval enforcement. | `tests/test_tracing.py` | Done when approval remains required and no trace field exposes personal data or free-text secrets.
+- [ ] **9 (T4):** Verify trace visibility for refund approval pause and resume on the existing thread using supported LangChain/LangSmith instrumentation. Do not add a payment path or alter approval controls. | `copilot/agent.py`, `copilot/api.py`/`copilot/cli.py` only if required | Done when Task 8 passes for approval and rejection without changing refund business rules.
+- [ ] **10 (T6):** Add an offline safety test that overrides inherited tracing settings, uses only fakes, and fails if an external trace/model call is attempted. | `tests/test_tracing.py`, test configuration | Done when tests remain network-independent even with a developer tracing configuration present.
+- [ ] **11 (T7):** Add and review the manual procedure for one supplied blocked attack and one fictional refund chat, including locating traces, checking nested payload privacy, rejecting the manual refund, and verifying disabled mode. | `specs/07-tracing/plan.md` | Done when all steps use supplied fictional data and require no live evaluation suite.
+- [ ] **12 (T1-T7):** Run `uv run pytest`; verify all tracing tests and prior feature tests pass; review credentials, traces captured by fake sink, and changed files. Update spec/plan/task statuses only after success. | `tests/`, `specs/07-tracing/` | Done when complete offline suite passes and no external trace/model call occurred.
