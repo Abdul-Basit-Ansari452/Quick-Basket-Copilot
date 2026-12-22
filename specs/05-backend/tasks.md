@@ -2,7 +2,7 @@
 
 - Spec: `specs/05-backend/spec.md`
 - Plan: `specs/05-backend/plan.md`
-- Status: Original five-route implementation complete; approved frontend integration tests are RED and backend changes pending
+- Status: Complete; all 11 tasks verified, including frontend integration
 
 Execute tasks sequentially. For each behavior, write/run the named failing `TestClient` test before implementing it, then run the focused test and `uv run pytest`. Tests use `FakeChatModel`, temporary log files, and no network. Preserve the existing console agent, all Feature 1–4 tests, approval gates, and supplied data.
 
@@ -23,7 +23,7 @@ Execute tasks sequentially. For each behavior, write/run the named failing `Test
 
 ## Pending integration work
 
-- [ ] **11 (API-13/API-14 RED and integration):** Add offline tests for read-only `/approvals`, preserving masked pending interrupt details without mutation and clearing only after `/approve`; test explicit CORS allowlist, denied origins, disabled credentials, and wildcard rejection. Implement and verify only after these tests exist; retain the original five route contracts. | `tests/test_api.py`, `copilot/api.py`
+- [x] **11 (API-13/API-14 integration):** Implement read-only `/approvals` over existing in-memory pending interrupt state, preserve masked details and remove only after `/approve`; configure explicit `FRONTEND_ALLOWED_ORIGINS`, GET/POST, Content-Type, and disabled credentials; reject wildcard configuration. Focused API suite: 15 passed. Complete offline suite: 198 passed (195 previous + 3 integration tests). | `tests/test_api.py`, `copilot/api.py`, `.env.example`
 
 ## Coverage checklist
 
@@ -73,6 +73,7 @@ Read current state and logging summary:
 Invoke-RestMethod http://127.0.0.1:8000/tickets
 Invoke-RestMethod http://127.0.0.1:8000/refunds
 Invoke-RestMethod http://127.0.0.1:8000/logs/summary
+Invoke-RestMethod http://127.0.0.1:8000/approvals
 ```
 
 Expected: chat returns a completed reply or one masked pending approval; rejection never adds a refund; approval executes only after the Store’s rules pass; collection routes return existing in-memory records; summary contains the exact eight counters. The server requires configured OpenAI settings for real requests. The TestClient suite remains offline and uses the fake model.

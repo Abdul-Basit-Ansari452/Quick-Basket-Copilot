@@ -1,7 +1,7 @@
 # Plan: Backend API
 
 - Spec: `specs/05-backend/spec.md`
-- Status: Implemented; all five endpoints verified with offline tests
+- Status: Existing five contracts preserved; CORS and pending approvals verified with offline tests
 
 ## 1. Approach
 

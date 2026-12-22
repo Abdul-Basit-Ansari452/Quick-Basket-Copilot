@@ -1,7 +1,7 @@
 # Spec: Backend API
 
 - Feature: Phase 1 Bonus 3 — Backend API using FastAPI
-- Status: Existing five routes implemented; CORS and read-only pending-approval projection specified for frontend integration, pending verification
+- Status: Frontend integration implemented; 198 offline tests pass, including API-13 and API-14
 
 ## 1. Goal
 
