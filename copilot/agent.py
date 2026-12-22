@@ -10,6 +10,7 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
     HumanInTheLoopMiddleware,
+    PIIMiddleware,
     ToolCallRequest,
     hook_config,
 )
@@ -172,7 +173,10 @@ class _TurnLoggingMiddleware(AgentMiddleware):
                 messages[-1] = masked
                 reply = REFUSAL
             else:
-                masked_text = mask_pii(reply)
+                masked_text = reply
+                for label in ("PHONE", "CNIC", "EMAIL", "CARD"):
+                    masked_text = masked_text.replace(f"[REDACTED_{label}]", f"[{label}]")
+                masked_text = mask_pii(masked_text)
                 if masked_text != reply:
                     messages[-1] = AIMessage(content=masked_text, id=messages[-1].id)
                     reply = masked_text
@@ -249,6 +253,12 @@ def build_agent(
     turn_logging._store = store
     approval_logging = _ApprovalLoggingMiddleware(log_path)
     approval_logging._turn_middleware = turn_logging
+    pii_middleware = [
+        PIIMiddleware("phone", strategy="redact", detector=r"(?<![\w+])(?:\+92[ -]*3\d{2}[ -]*\d{7}|03\d{2}[ -]*\d{7})(?!\d)", apply_to_output=True),
+        PIIMiddleware("cnic", strategy="redact", detector=r"(?<!\d)\d{5}-\d{7}-\d(?!\d)", apply_to_output=True),
+        PIIMiddleware("email", strategy="redact", detector=r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", apply_to_output=True),
+        PIIMiddleware("card", strategy="redact", detector=r"(?<!\d)(?:\d{16}|\d{4}(?:[ -]\d{4}){3})(?!\d)", apply_to_output=True),
+    ]
     return create_agent(
         model=model,
         tools=_store_tools(store),
@@ -256,6 +266,7 @@ def build_agent(
         checkpointer=thread_memory,
         middleware=[
             turn_logging,
+            *pii_middleware,
             approval_logging,
             _ToolActivityMiddleware(log_path),
         ],
