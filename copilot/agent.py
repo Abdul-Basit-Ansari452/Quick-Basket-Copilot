@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 from time import perf_counter
-from typing import Any
+from typing import Any, Literal
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
@@ -34,9 +34,12 @@ TOOL_NAMES = [
 class _ApprovalLoggingMiddleware(HumanInTheLoopMiddleware):
     """Record each human refund decision after HITL accepts it."""
 
-    def __init__(self, log_path: str | Path) -> None:
+    def __init__(
+        self, log_path: str | Path, interrupt_mode: Literal["batched", "per_call"] = "batched",
+    ) -> None:
         super().__init__(
             interrupt_on={"issue_refund": {"allowed_decisions": ["approve", "reject"]}},
+            interrupt_mode=interrupt_mode,
         )
         self.log_path = log_path
         self._turn_middleware: Any = None
@@ -56,6 +59,14 @@ class _ApprovalLoggingMiddleware(HumanInTheLoopMiddleware):
             decision=decision["type"],
             reason=decision.get("message", ""),
         )
+        return result
+
+    def _resolve_per_call(self, request: ToolCallRequest) -> Any:
+        """Reset this thread's turn budget once a resumed approval is resolved."""
+        result = super()._resolve_per_call(request)
+        if request.tool_call["name"] == "issue_refund" and self._turn_middleware is not None:
+            thread_id = str(request.runtime.config.get("configurable", {}).get("thread_id", ""))
+            self._turn_middleware._model_calls[thread_id] = 0
         return result
 
 
@@ -248,10 +259,31 @@ def build_agent(
     log_path: str | Path = "logs/copilot.jsonl",
 ) -> Any:
     """Build a support agent with the passed model and per-agent conversation state."""
+    return _build_agent(model, store, checkpointer, log_path, approval_mode="batched")
+
+
+def build_api_agent(
+    model: BaseChatModel,
+    store: Store,
+    checkpointer: Any = None,
+    log_path: str | Path = "logs/copilot.jsonl",
+) -> Any:
+    """Build the same support agent with one-at-a-time API refund interrupts."""
+    return _build_agent(model, store, checkpointer, log_path, approval_mode="per_call")
+
+
+def _build_agent(
+    model: BaseChatModel,
+    store: Store,
+    checkpointer: Any,
+    log_path: str | Path,
+    approval_mode: Literal["batched", "per_call"],
+) -> Any:
+    """Share tools, prompt, safety middleware, and logging between agent entrypoints."""
     thread_memory = checkpointer if checkpointer is not None else InMemorySaver()
     turn_logging = _TurnLoggingMiddleware(log_path)
     turn_logging._store = store
-    approval_logging = _ApprovalLoggingMiddleware(log_path)
+    approval_logging = _ApprovalLoggingMiddleware(log_path, interrupt_mode=approval_mode)
     approval_logging._turn_middleware = turn_logging
     pii_middleware = [
         PIIMiddleware("phone", strategy="redact", detector=r"(?<![\w+])(?:\+92[ -]*3\d{2}[ -]*\d{7}|03\d{2}[ -]*\d{7})(?!\d)", apply_to_output=True),

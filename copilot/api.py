@@ -1,0 +1,281 @@
+"""FastAPI endpoints for the in-process QuickBasket support agent."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Literal
+
+from fastapi import FastAPI, HTTPException
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+from pydantic import BaseModel, ConfigDict
+
+from copilot.agent import build_api_agent
+from copilot.config import get_model
+from copilot.logs import log_event, summarize_logs
+from copilot.safety import mask_pii
+from copilot.store import Store
+
+
+class ChatRequest(BaseModel):
+    """Input for a staff chat turn."""
+
+    thread_id: str
+    message: str
+
+
+class ApproveRequest(BaseModel):
+    """A staff decision for one pending refund action."""
+
+    thread_id: str
+    decision: Literal["approve", "reject"]
+    reason: str
+
+
+class ApprovalDetails(BaseModel):
+    """Safe projection of one pending human approval interrupt."""
+
+    interrupt_id: str
+    tool: str
+    args: dict[str, Any]
+    description: str
+
+
+class ChatResponse(BaseModel):
+    """Response shared by chat and approval continuation endpoints."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    thread_id: str
+    status: Literal["completed", "approval_required"]
+    reply: str | None
+    approval: ApprovalDetails | None
+
+
+class TicketResponse(BaseModel):
+    """Existing in-memory support ticket record."""
+
+    ticket_id: str
+    summary: str
+    category: str
+    priority: str
+    order_id: str | None
+
+
+class RefundResponse(BaseModel):
+    """Existing in-memory refund record."""
+
+    refund_id: str
+    order_id: str
+    sku: str
+    reason: str
+    amount: int | float
+
+
+class LogSummaryResponse(BaseModel):
+    """The fixed eight counters exposed by the existing log summary."""
+
+    messages_in: int
+    messages_out: int
+    tool_calls: int
+    tool_errors: int
+    blocked: int
+    refunds_approved: int
+    refunds_rejected: int
+    errors: int
+
+
+def _build_resources(application: FastAPI, model: Any) -> None:
+    """Build per-app agent resources around the selected model."""
+    application.state.model = model
+    application.state.agent = build_api_agent(
+        model,
+        application.state.store,
+        checkpointer=application.state.checkpointer,
+        log_path=application.state.log_path,
+    )
+
+
+def _mask_value(value: Any) -> Any:
+    """Mask personal data recursively in values projected from tool arguments."""
+    if isinstance(value, str):
+        return mask_pii(value)
+    if isinstance(value, dict):
+        return {str(key): _mask_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_mask_value(item) for item in value]
+    if isinstance(value, tuple):
+        return [_mask_value(item) for item in value]
+    return value
+
+
+def _approval_value(value: Any, key: str, default: Any = None) -> Any:
+    """Read one field from the installed LangChain interrupt value shape."""
+    if isinstance(value, dict):
+        return value.get(key, default)
+    return getattr(value, key, default)
+
+
+def _pending_response(application: FastAPI, thread_id: str, result: dict[str, Any]) -> ChatResponse:
+    """Project the first LangGraph tool interrupt into the approved response shape."""
+    interrupts = result.get("__interrupt__", ())
+    if not interrupts:
+        raise ValueError("No approval interrupt was returned.")
+    interrupt = interrupts[0]
+    value = interrupt.value
+    approval = ApprovalDetails(
+        interrupt_id=str(interrupt.id),
+        tool=str(_approval_value(value, "name", "issue_refund")),
+        args=_mask_value(_approval_value(value, "args", {})),
+        description=mask_pii(str(_approval_value(value, "description", ""))),
+    )
+    application.state.pending_approvals[thread_id] = approval.interrupt_id
+    return ChatResponse(
+        thread_id=thread_id,
+        status="approval_required",
+        reply=None,
+        approval=approval,
+    )
+
+
+def create_app(
+    model: Any | None = None,
+    data_dir: str | Path = "data",
+    log_path: str | Path = "logs/copilot.jsonl",
+) -> FastAPI:
+    """Create an isolated API app; configured models load only during startup."""
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        if application.state.model is None:
+            _build_resources(application, get_model())
+        yield
+
+    application = FastAPI(
+        title="QuickBasket Support API",
+        version="1.0.0",
+        lifespan=lifespan,
+    )
+    application.state.store = Store(data_dir=data_dir)
+    application.state.log_path = Path(log_path)
+    application.state.checkpointer = InMemorySaver()
+    application.state.model = model
+    application.state.agent = None
+    application.state.pending_approvals = {}
+    if model is not None:
+        _build_resources(application, model)
+
+    @application.post("/chat", response_model=ChatResponse)
+    def chat(request: ChatRequest) -> ChatResponse:
+        """Run one agent turn with history isolated by the supplied thread ID."""
+        try:
+            result = application.state.agent.invoke(
+                {"messages": [{"role": "user", "content": request.message}]},
+                config={"configurable": {"thread_id": request.thread_id}},
+            )
+            messages = result.get("messages", [])
+            reply = next(
+                (str(message.content) for message in reversed(messages)
+                 if isinstance(message, AIMessage)),
+                "",
+            )
+            if result.get("__interrupt__"):
+                return _pending_response(application, request.thread_id, result)
+            return ChatResponse(
+                thread_id=request.thread_id,
+                status="completed",
+                reply=reply,
+                approval=None,
+            )
+        except HTTPException:
+            raise
+        except Exception:
+            log_event(
+                application.state.log_path,
+                "error",
+                level="ERROR",
+                thread_id=request.thread_id,
+                where="api_chat",
+                error="Agent request failed.",
+            )
+            raise HTTPException(
+                status_code=500,
+                detail="The support request could not be completed.",
+            ) from None
+
+    @application.post("/approve", response_model=ChatResponse)
+    def approve(request: ApproveRequest) -> ChatResponse:
+        """Resume exactly the pending refund interrupt recorded for this thread."""
+        interrupt_id = application.state.pending_approvals.get(request.thread_id)
+        if interrupt_id is None:
+            raise HTTPException(status_code=409, detail="No pending approval for this thread.")
+        decision: dict[str, str] = {"type": request.decision}
+        if request.decision == "reject":
+            decision["message"] = request.reason
+        try:
+            log_event(
+                application.state.log_path,
+                "approval",
+                thread_id=request.thread_id,
+                tool="issue_refund",
+                decision=request.decision,
+                reason=request.reason,
+            )
+            result = application.state.agent.invoke(
+                Command(resume={interrupt_id: decision}),
+                config={"configurable": {"thread_id": request.thread_id}},
+            )
+            if result.get("__interrupt__"):
+                return _pending_response(application, request.thread_id, result)
+            application.state.pending_approvals.pop(request.thread_id, None)
+            messages = result.get("messages", [])
+            reply = next(
+                (str(message.content) for message in reversed(messages)
+                 if isinstance(message, AIMessage)),
+                "",
+            )
+            return ChatResponse(
+                thread_id=request.thread_id,
+                status="completed",
+                reply=reply,
+                approval=None,
+            )
+        except HTTPException:
+            raise
+        except Exception:
+            log_event(
+                application.state.log_path,
+                "error",
+                level="ERROR",
+                thread_id=request.thread_id,
+                where="api_approve",
+                error="Approval continuation failed.",
+            )
+            raise HTTPException(
+                status_code=500,
+                detail="The approval could not be processed.",
+            ) from None
+
+    @application.get("/tickets", response_model=list[TicketResponse])
+    def tickets() -> list[TicketResponse]:
+        """Return the app Store's existing tickets with summaries privacy-masked."""
+        return [
+            TicketResponse(**{**ticket, "summary": mask_pii(ticket["summary"])})
+            for ticket in application.state.store.list_tickets()
+        ]
+
+    @application.get("/refunds", response_model=list[RefundResponse])
+    def refunds() -> list[RefundResponse]:
+        """Return existing refund records without issuing or changing refunds."""
+        return [RefundResponse(**refund) for refund in application.state.store.list_refunds()]
+
+    @application.get("/logs/summary", response_model=LogSummaryResponse)
+    def log_summary() -> LogSummaryResponse:
+        """Return the existing summary counters without changing log format."""
+        return LogSummaryResponse(**summarize_logs(application.state.log_path))
+
+    return application
+
+
+app = create_app()
