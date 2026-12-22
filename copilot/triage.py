@@ -16,6 +16,12 @@ TicketCategory = Literal[
 TicketPriority = Literal["low", "normal", "high", "urgent"]
 TriageLanguage = Literal["english", "urdu", "roman_urdu", "mixed"]
 
+SAFETY_TERMS = (
+    "fire", "smoke", "spark", "sparks", "shock", "burn", "burnt", "poison",
+    "poisoning", "vomit", "vomiting", "sick", "hospital", "aag", "dhuan",
+    "dhuaan", "bimar", "bimaar", "ulti",
+)
+
 
 class TicketTriage(BaseModel):
     """Stable triage result constrained to the business-approved values."""
@@ -37,7 +43,11 @@ def apply_priority_rules(triage: TicketTriage, text: str) -> TicketTriage:
         order_id = triage.order_id
     else:
         order_id = None
-    return triage.model_copy(update={"order_id": order_id})
+    updates: dict[str, str | bool | None] = {"order_id": order_id}
+    safety_pattern = r"(?<!\w)(?:" + "|".join(re.escape(term) for term in SAFETY_TERMS) + r")(?!\w)"
+    if re.search(safety_pattern, text, flags=re.IGNORECASE):
+        updates.update(priority="urgent", needs_human=True)
+    return triage.model_copy(update=updates)
 
 
 def triage_message(text: str, model: BaseChatModel) -> TicketTriage:

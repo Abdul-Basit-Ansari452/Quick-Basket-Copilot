@@ -11,7 +11,7 @@ Follow SDD/TDD in order. For each implementation task, first add its named faili
 - [x] **1 (R19-c):** Add `test_R19c_schema_rejects_undocumented_classification_values`; implement `TicketTriage` with exactly the six contract fields and allowed category, priority, and language values. | `tests/test_triage.py`, `copilot/triage.py` | Done: 3 invalid-value cases pass.
 - [x] **2 (R19-a, R19-d):** Use the structured-result and one-call tests; implement `triage_message(text, model)` using `with_structured_output(TicketTriage)` and post-processing. | `tests/test_triage.py`, `copilot/triage.py` | Done: structured result, one model call, and G7 input masking pass.
 - [x] **3 (R20-a, R20-b):** Use the message-recovery, canonical/none, and canonical-retention tests; implement message order-ID recovery and canonical/none validation. | `tests/test_triage.py`, `copilot/triage.py` | Done: all 8 focused R20 cases pass.
-- [ ] **4 (R21-a, R21-b):** Add `test_R21a_safety_terms_force_urgent_human` and `test_R21b_safety_substrings_do_not_trigger`; implement case-insensitive whole-word safety checks and required override. | `tests/test_triage.py`, `copilot/triage.py`
+- [x] **4 (R21-a, R21-b):** Use `test_R21a_safety_terms_force_urgent_human` and `test_R21b_safety_substrings_do_not_trigger`; implement case-insensitive whole-word safety checks and required override. | `tests/test_triage.py`, `copilot/triage.py` | Done: all 20 focused R21 cases pass.
 - [ ] **5 (R22-a, R22-b):** Add `test_R22a_legal_public_terms_force_high_human` and `test_R22b_urgent_priority_is_preserved`; implement the documented high floor, human flag, and urgent preservation. | `tests/test_triage.py`, `copilot/triage.py`
 - [ ] **6 (R23-a):** Add `test_R23a_summary_is_single_line_and_at_most_120_chars`; implement one-line normalization and maximum length. | `tests/test_triage.py`, `copilot/triage.py`
 - [ ] **7 (R19-b):** Add `test_R19b_cli_triage_prints_structured_result`; implement the separate CLI command using `get_model()` and the existing structured triage function. | `tests/test_triage.py`, `copilot/cli.py`
@@ -29,4 +29,4 @@ Follow SDD/TDD in order. For each implementation task, first add its named faili
 
 ## Completion record
 
-- Tasks 1–3 criterion tests pass. Full suite remains RED for pending R19-b and R21–R23 behavior.
+- Tasks 1–4 criterion tests pass. Full suite remains RED for pending R19-b and R22–R23 behavior.
