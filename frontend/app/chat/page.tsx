@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { CirclePlus, Headset, Send, ShieldCheck, Sparkles } from "lucide-react";
 
 import AppShell from "@/components/app-shell";
@@ -18,17 +18,22 @@ function newThreadId(): string {
 }
 
 export default function ChatPage() {
-  const [threadId, setThreadId] = useState<string>(newThreadId);
+  const [threadId, setThreadId] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
   const [pendingReview, setPendingReview] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setThreadId(newThreadId()), 0);
+    return () => window.clearTimeout(timeout);
+  }, []);
+
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = draft.trim();
-    if (!message || loading) return;
+    if (!message || loading || !threadId) return;
 
     setMessages((current) => [...current, { role: "customer", content: message }]);
     setError(null);
@@ -165,7 +170,7 @@ export default function ChatPage() {
                 disabled={loading}
                 className="min-h-12 flex-1 resize-y rounded-xl border border-input bg-background px-4 py-3 text-sm leading-5 shadow-sm outline-none transition focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
               />
-              <Button type="submit" size="lg" disabled={loading || !draft.trim()} className="h-12 px-4">
+              <Button type="submit" size="lg" disabled={loading || !threadId || !draft.trim()} className="h-12 px-4">
                 <Send aria-hidden="true" /> <span className="hidden sm:inline">Send</span>
               </Button>
             </form>

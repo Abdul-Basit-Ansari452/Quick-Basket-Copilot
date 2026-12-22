@@ -2,7 +2,7 @@
 
 - Spec: `specs/06-frontend/spec.md`
 - Plan: `specs/06-frontend/plan.md`
-- Status: Backend integration prerequisite complete; frontend implementation pending
+- Status: Complete; all implementation and verification tasks passed
 
 Follow SDD/TDD in sequence. Use mocked backend responses matching Pydantic contracts. Never call a real model/API in tests. Preserve business rules, privacy, guardrails, and refund approval. Staff access remains unauthenticated and is for trusted local demonstration only.
 
@@ -20,7 +20,7 @@ tracts, chat, staff records, approvals, loading/error behavior, and credential a
 - [x] **9 (staff approval actions):** Submit approve/reject with a required reason through `/approve`, remove completed decisions, and retain the next pending interrupt returned by the backend. Never imply refund settlement. Staff tests: 13 passed; lint and typecheck passed. | `frontend/app/staff/`, `frontend/lib/`, tests
 
 - [x] **10 (responsive/accessibility):** Use responsive mobile/desktop navigation, semantic landmarks, labelled controls, live loading/conversation states, visible focus styles, and separate customer/staff routes. Add Ctrl/Command+Enter keyboard coverage and remove external font fetching. Chat/shell: 10 passed; lint and typecheck passed. | `frontend/app/`, `frontend/components/`, tests
-- [ ] **11 (final verification):** Run frontend tests, lint, typecheck, production build, and complete `uv run pytest`; inspect API fidelity, secrets, generated bundle, supplied datasets, and clean Git state. | `frontend/`, `specs/06-frontend/`
+- [x] **11 (final verification):** `npm test`: 35 passed; `npm run lint`: passed; `npm run typecheck`: passed; `npm run build`: passed; `uv run pytest`: 198 passed. Reviewed API contracts, browser credential handling, generated app, unchanged supplied datasets, and Git status. | `frontend/`, `specs/06-frontend/`
 
 ## Acceptance-to-test checklist
 

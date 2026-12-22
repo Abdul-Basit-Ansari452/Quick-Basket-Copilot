@@ -1,7 +1,7 @@
 # Plan: Professional Frontend
 
 - Spec: `specs/06-frontend/spec.md`
-- Status: Backend integration prerequisite verified; frontend implementation pending
+- Status: Implemented and verified; 35 frontend tests and 198 Python tests pass, lint/typecheck/build pass
 
 ## 1. Approach
 
