@@ -1,6 +1,7 @@
 """RED acceptance tests for optional, privacy-safe LangSmith tracing."""
 
 import importlib
+import inspect
 import json
 import socket
 from pathlib import Path
@@ -68,8 +69,31 @@ class LocalTraceSink:
     def create_run(self, **payload: Any) -> None:
         self.records.append({"operation": "create", **payload})
 
-    def update_run(self, **payload: Any) -> None:
-        self.records.append({"operation": "update", **payload})
+    def update_run(self, run_id: Any, **payload: Any) -> None:
+        self.records.append({"operation": "update", "run_id": run_id, **payload})
+
+
+def test_T2b_update_run_forwards_required_run_id_using_installed_signature() -> None:
+    """The installed SDK requires run_id; the privacy proxy must preserve it."""
+    run_id_parameter = inspect.signature(Client.update_run).parameters["run_id"]
+    assert run_id_parameter.default is inspect.Parameter.empty
+
+    tracing = importlib.import_module("copilot.tracing")
+    sink = LocalTraceSink()
+    proxy = tracing._SanitizingClient(sink, b"test-salt")
+    proxy.update_run(
+        run_id="test-run-id",
+        inputs={"customer": "Ayesha Siddiqui"},
+        outputs={"reply": "private content"},
+        name="customer-specific run name",
+    )
+
+    assert len(sink.records) == 1
+    assert sink.records[0]["run_id"] == "test-run-id"
+    serialized = json.dumps(sink.records[0])
+    assert "Ayesha Siddiqui" not in serialized
+    assert "private content" not in serialized
+    assert "customer-specific run name" not in serialized
 
 
 def build_traced_agent(

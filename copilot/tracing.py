@@ -131,8 +131,16 @@ class _SanitizingClient:
     def create_run(self, **payload: Any) -> Any:
         return self._client.create_run(**self._safe_payload(payload))
 
-    def update_run(self, **payload: Any) -> Any:
-        return self._client.update_run(**self._safe_payload(payload))
+    def update_run(self, run_id: Any = None, **payload: Any) -> Any:
+        """Forward the SDK's required run identifier separately from safe fields."""
+        if run_id is None:
+            run_id = payload.pop("run_id", payload.pop("id", None))
+        if run_id is None:
+            raise TypeError("update_run() missing required run_id")
+        safe_payload = self._safe_payload(payload)
+        safe_payload.pop("id", None)
+        safe_payload.pop("run_id", None)
+        return self._client.update_run(run_id, **safe_payload)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._client, name)
