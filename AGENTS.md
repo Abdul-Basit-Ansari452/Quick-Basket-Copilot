@@ -17,8 +17,10 @@ QuickBasket is a Karachi grocery and home store. Its support staff use this copi
 - Run the app after Feature 2: `uv run python -m copilot.cli chat`
 
 ## 4. How we work
-- Follow the brief's order: project setup, Feature 1, Feature 2, Feature 3, then optional bonuses. Complete one stage and get approval before starting the next.
-- For each feature, write and check `spec.md` against the brief, then `plan.md`, then `tasks.md`. Write failing criterion tests before feature code. Check each task as it passes.
+- Follow the brief's order: project setup, Feature 1, Feature 2, Feature 3, then optional bonuses. Complete one stage before starting the next; human review is required before pushing or merging a feature.
+- For each feature, write and check `spec.md` against the brief, then `plan.md`, then `tasks.md`. Write failing criterion tests before feature code.
+- Execute one task at a time, sequentially. After each task, run tests, verify its acceptance criteria, update `tasks.md`, and create a separate Git commit for that task.
+- Automatically continue to the next pending task without waiting for intermediate human approval. Stop only when all tasks are complete or a genuine unresolved blocker requires human input.
 - Preserve supplied data, evaluation cases, templates, and GitHub files.
 
 ## 5. Code rules
@@ -42,7 +44,7 @@ QuickBasket is a Karachi grocery and home store. Its support staff use this copi
 - Use `tmp_path` for test logs. Run `uv run pytest` before marking a task done.
 
 ## 10. Git rules
-- Use a feature branch for each feature. Never commit directly to main. Do not commit or push without the user's instruction.
+- Use a feature branch for each feature. Never commit directly to main. Task-specific commits are allowed when autonomous task execution is authorized. Human review remains mandatory before pushing or merging a feature.
 
 ## 11. Safety and data
 - Use only supplied fictional data. Keep the OpenAI key only in ignored `.env`; commit only `.env.example` with empty key values.
