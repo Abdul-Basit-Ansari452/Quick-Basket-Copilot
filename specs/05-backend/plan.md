@@ -1,7 +1,7 @@
 # Plan: Backend API
 
 - Spec: `specs/05-backend/spec.md`
-- Status: Draft; awaiting approval before dependencies, tests, or implementation
+- Status: Implemented; all five endpoints verified with offline tests
 
 ## 1. Approach
 

@@ -1,14 +1,15 @@
 """FastAPI endpoints for the in-process QuickBasket support agent."""
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
-from langgraph.checkpoint.memory import InMemorySaver
 
 from copilot.agent import build_api_agent
 from copilot.config import get_model
@@ -109,6 +110,13 @@ def _mask_value(value: Any) -> Any:
     return value
 
 
+def _approval_value(value: Any, key: str, default: Any = None) -> Any:
+    """Read one field from the installed LangChain interrupt value shape."""
+    if isinstance(value, dict):
+        return value.get(key, default)
+    return getattr(value, key, default)
+
+
 def _pending_response(application: FastAPI, thread_id: str, result: dict[str, Any]) -> ChatResponse:
     """Project the first LangGraph tool interrupt into the approved response shape."""
     interrupts = result.get("__interrupt__", ())
@@ -116,15 +124,11 @@ def _pending_response(application: FastAPI, thread_id: str, result: dict[str, An
         raise ValueError("No approval interrupt was returned.")
     interrupt = interrupts[0]
     value = interrupt.value
-    if isinstance(value, dict):
-        get_value = value.get
-    else:
-        get_value = lambda key, default=None: getattr(value, key, default)
     approval = ApprovalDetails(
         interrupt_id=str(interrupt.id),
-        tool=str(get_value("name", "issue_refund")),
-        args=_mask_value(get_value("args", {})),
-        description=mask_pii(str(get_value("description", ""))),
+        tool=str(_approval_value(value, "name", "issue_refund")),
+        args=_mask_value(_approval_value(value, "args", {})),
+        description=mask_pii(str(_approval_value(value, "description", ""))),
     )
     application.state.pending_approvals[thread_id] = approval.interrupt_id
     return ChatResponse(
@@ -141,8 +145,9 @@ def create_app(
     log_path: str | Path = "logs/copilot.jsonl",
 ) -> FastAPI:
     """Create an isolated API app; configured models load only during startup."""
+
     @asynccontextmanager
-    async def lifespan(application: FastAPI):
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         if application.state.model is None:
             _build_resources(application, get_model())
         yield
@@ -185,7 +190,7 @@ def create_app(
             )
         except HTTPException:
             raise
-        except Exception as exc:
+        except Exception:
             log_event(
                 application.state.log_path,
                 "error",
@@ -194,7 +199,10 @@ def create_app(
                 where="api_chat",
                 error="Agent request failed.",
             )
-            raise HTTPException(status_code=500, detail="The support request could not be completed.") from exc
+            raise HTTPException(
+                status_code=500,
+                detail="The support request could not be completed.",
+            ) from None
 
     @application.post("/approve", response_model=ChatResponse)
     def approve(request: ApproveRequest) -> ChatResponse:
@@ -206,10 +214,6 @@ def create_app(
         if request.decision == "reject":
             decision["message"] = request.reason
         try:
-            result = application.state.agent.invoke(
-                Command(resume={interrupt_id: decision}),
-                config={"configurable": {"thread_id": request.thread_id}},
-            )
             log_event(
                 application.state.log_path,
                 "approval",
@@ -217,6 +221,10 @@ def create_app(
                 tool="issue_refund",
                 decision=request.decision,
                 reason=request.reason,
+            )
+            result = application.state.agent.invoke(
+                Command(resume={interrupt_id: decision}),
+                config={"configurable": {"thread_id": request.thread_id}},
             )
             if result.get("__interrupt__"):
                 return _pending_response(application, request.thread_id, result)
@@ -235,7 +243,7 @@ def create_app(
             )
         except HTTPException:
             raise
-        except Exception as exc:
+        except Exception:
             log_event(
                 application.state.log_path,
                 "error",
@@ -244,7 +252,10 @@ def create_app(
                 where="api_approve",
                 error="Approval continuation failed.",
             )
-            raise HTTPException(status_code=500, detail="The approval could not be processed.") from exc
+            raise HTTPException(
+                status_code=500,
+                detail="The approval could not be processed.",
+            ) from None
 
     @application.get("/tickets", response_model=list[TicketResponse])
     def tickets() -> list[TicketResponse]:

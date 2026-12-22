@@ -1,7 +1,7 @@
 # Spec: Backend API
 
 - Feature: Phase 1 Bonus 3 — Backend API using FastAPI
-- Status: Draft; awaiting approval before tests or implementation
+- Status: Implemented; offline acceptance suite passed (195 total tests)
 
 ## 1. Goal
 

@@ -2,7 +2,7 @@
 
 - Spec: `specs/05-backend/spec.md`
 - Plan: `specs/05-backend/plan.md`
-- Status: Implementation in progress; tasks 1–3 complete
+- Status: Complete; all ten tasks verified and committed
 
 Execute tasks sequentially. For each behavior, write/run the named failing `TestClient` test before implementing it, then run the focused test and `uv run pytest`. Tests use `FakeChatModel`, temporary log files, and no network. Preserve the existing console agent, all Feature 1–4 tests, approval gates, and supplied data.
 
@@ -17,7 +17,7 @@ Execute tasks sequentially. For each behavior, write/run the named failing `Test
 - [x] **7 (API-08, API-09):** Implement `GET /tickets` and `GET /refunds` over the current app Store; mask ticket summaries and verify read-only behavior. Focused: `uv run pytest tests/test_api.py -k "API08 or API09"` (2 passed). | `copilot/api.py`, `tests/test_api.py`
 - [x] **8 (API-10):** Implement `GET /logs/summary` by calling `summarize_logs` and validate its exact eight-field response. Focused: `uv run pytest tests/test_api.py -k "API10"` (1 passed). | `copilot/api.py`, `tests/test_api.py`
 - [x] **9 (API-11, API-12):** Verify malformed requests, unknown/no-pending approval, guardrail refusal, PII masking, generic error responses, and absence of secret/raw personal data over HTTP. Focused API suite: `uv run pytest tests/test_api.py` (12 passed). | `copilot/api.py`, `tests/test_api.py`
-- [ ] **10 (regression/manual verification):** Run full `uv run pytest`; verify all previous 183 tests and new API tests pass, no test reaches a network/model, no dataset changes, review all files and git status, and record manual commands/results. | All backend files
+- [x] **10 (regression/manual verification):** Run full `uv run pytest`; verify all previous 183 tests and new API tests pass, no test reaches a network/model, no dataset changes, review all files and git status, and record manual commands/results. Result: 195 passed; API tests use the fake model and allow only TestClient loopback sockets. | All backend files
 
 
 
@@ -45,6 +45,8 @@ Start the local server:
 ```powershell
 uv run uvicorn copilot.api:app --host 127.0.0.1 --port 8000
 ```
+
+Swagger UI: `http://127.0.0.1:8000/docs`
 
 Start/resume a chat (same `thread_id` preserves memory):
 
