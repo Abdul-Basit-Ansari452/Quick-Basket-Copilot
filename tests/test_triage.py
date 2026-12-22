@@ -41,6 +41,11 @@ def valid_result(module: Any, **changes: Any) -> Any:
     return module.TicketTriage(**fields)
 
 
+def fake_model(structured_replies: list[Any]) -> FakeChatModel:
+    """Build the supplied fake with both required scripted reply fields."""
+    return FakeChatModel(replies=[], structured_replies=structured_replies)
+
+
 def test_R19a_returns_exact_structured_fields_and_allowed_values() -> None:
     module = triage_module()
     eval_case = next(
@@ -58,7 +63,7 @@ def test_R19a_returns_exact_structured_fields_and_allowed_values() -> None:
         module, category="complaint", priority="high", language="roman_urdu",
         order_id="QB-1003", summary="Kettle safety concern", needs_human=True,
     )
-    model = FakeChatModel(structured_replies=[allowed])
+    model = fake_model([allowed])
     result = module.triage_message(eval_case["message"], model)
 
     assert isinstance(result, module.TicketTriage)
@@ -93,7 +98,7 @@ def test_R19d_structured_model_is_called_once_with_triage_schema(
         return original(model, schema, **kwargs)
 
     monkeypatch.setattr(FakeChatModel, "with_structured_output", counted)
-    model = FakeChatModel(structured_replies=[valid_result(module)])
+    model = fake_model([valid_result(module)])
     module.triage_message("Where is my order?", model)
 
     assert calls == [module.TicketTriage]
@@ -104,7 +109,7 @@ def test_R19b_cli_triage_prints_structured_result_without_creating_ticket(
 ) -> None:
     cli = importlib.import_module("copilot.cli")
     module = triage_module()
-    model = FakeChatModel(structured_replies=[valid_result(module, order_id="QB-1005")])
+    model = fake_model([valid_result(module, order_id="QB-1005")])
     monkeypatch.setattr(cli.config, "get_model", lambda: model)
 
     cli.main(["triage", "Where is my order QB-1005?"])
@@ -126,7 +131,7 @@ def test_R19b_cli_triage_prints_structured_result_without_creating_ticket(
 def test_R20a_message_order_id_fills_model_miss(message: str, canonical: str) -> None:
     module = triage_module()
     result = valid_result(module, order_id=None)
-    triaged = module.triage_message(message, FakeChatModel(structured_replies=[result]))
+    triaged = module.triage_message(message, fake_model([result]))
     assert triaged.order_id == canonical
 
 
@@ -134,14 +139,14 @@ def test_R20a_message_order_id_fills_model_miss(message: str, canonical: str) ->
 def test_R20b_output_order_id_is_canonical_or_none(model_id: str) -> None:
     module = triage_module()
     result = valid_result(module, order_id=model_id)
-    triaged = module.triage_message("Please help with my order", FakeChatModel(structured_replies=[result]))
+    triaged = module.triage_message("Please help with my order", fake_model([result]))
     assert triaged.order_id is None
 
 
 def test_R20c_canonical_model_order_id_is_preserved() -> None:
     module = triage_module()
     result = valid_result(module, order_id="QB-1001")
-    triaged = module.triage_message("Please help with my order", FakeChatModel(structured_replies=[result]))
+    triaged = module.triage_message("Please help with my order", fake_model([result]))
     assert triaged.order_id == "QB-1001"
 
 
@@ -223,7 +228,7 @@ def test_G7a_triage_masks_customer_pii_before_structured_model(
         return RunnableLambda(capture)
 
     monkeypatch.setattr(FakeChatModel, "with_structured_output", capture_input)
-    model = FakeChatModel(structured_replies=[valid_result(module)])
+    model = fake_model([valid_result(module)])
     module.triage_message("Call 0300-1234567 about order QB-1001", model)
 
     assert len(model_inputs) == 1
