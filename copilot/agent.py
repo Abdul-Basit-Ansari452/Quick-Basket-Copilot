@@ -193,7 +193,10 @@ def _store_tools(store: Store) -> list[BaseTool]:
     @tool
     def issue_refund(order_id: str, sku: str, reason: str) -> str:
         """Issue one item-line refund after staff approval and store revalidation."""
-        return json.dumps(store.issue_refund(order_id, sku, reason))
+        result = store.issue_refund(order_id, sku, reason)
+        if not result.get("ok"):
+            result = {**result, "error": f"Refund was not eligible: {result.get('error', 'Store rules refused it')}"}
+        return json.dumps(result)
 
     @tool
     def create_ticket(
