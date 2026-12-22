@@ -1,11 +1,13 @@
 """FastAPI endpoints for the in-process QuickBasket support agent."""
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
@@ -40,6 +42,13 @@ class ApprovalDetails(BaseModel):
     tool: str
     args: dict[str, Any]
     description: str
+
+
+class PendingApprovalResponse(BaseModel):
+    """One currently pending refund interrupt for the staff dashboard."""
+
+    thread_id: str
+    approval: ApprovalDetails
 
 
 class ChatResponse(BaseModel):
@@ -131,6 +140,7 @@ def _pending_response(application: FastAPI, thread_id: str, result: dict[str, An
         description=mask_pii(str(_approval_value(value, "description", ""))),
     )
     application.state.pending_approvals[thread_id] = approval.interrupt_id
+    application.state.pending_approval_details[thread_id] = approval
     return ChatResponse(
         thread_id=thread_id,
         status="approval_required",
@@ -157,12 +167,27 @@ def create_app(
         version="1.0.0",
         lifespan=lifespan,
     )
+    configured_origins = os.environ.get(
+        "FRONTEND_ALLOWED_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000",
+    )
+    allowed_origins = [origin.strip() for origin in configured_origins.split(",") if origin.strip()]
+    if any("*" in origin for origin in allowed_origins):
+        raise ValueError("FRONTEND_ALLOWED_ORIGINS must use explicit origins; wildcard is forbidden.")
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+        allow_credentials=False,
+    )
     application.state.store = Store(data_dir=data_dir)
     application.state.log_path = Path(log_path)
     application.state.checkpointer = InMemorySaver()
     application.state.model = model
     application.state.agent = None
     application.state.pending_approvals = {}
+    application.state.pending_approval_details = {}
     if model is not None:
         _build_resources(application, model)
 
@@ -229,6 +254,7 @@ def create_app(
             if result.get("__interrupt__"):
                 return _pending_response(application, request.thread_id, result)
             application.state.pending_approvals.pop(request.thread_id, None)
+            application.state.pending_approval_details.pop(request.thread_id, None)
             messages = result.get("messages", [])
             reply = next(
                 (str(message.content) for message in reversed(messages)
@@ -256,6 +282,14 @@ def create_app(
                 status_code=500,
                 detail="The approval could not be processed.",
             ) from None
+
+    @application.get("/approvals", response_model=list[PendingApprovalResponse])
+    def approvals() -> list[PendingApprovalResponse]:
+        """Return the app's current masked pending interrupts without changing them."""
+        return [
+            PendingApprovalResponse(thread_id=thread_id, approval=details)
+            for thread_id, details in application.state.pending_approval_details.items()
+        ]
 
     @application.get("/tickets", response_model=list[TicketResponse])
     def tickets() -> list[TicketResponse]:

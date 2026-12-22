@@ -283,3 +283,75 @@ def test_API12_guardrails_and_privacy_are_preserved_over_http(tmp_path: Path) ->
     log_text = (tmp_path / "pii" / "api.jsonl").read_text(encoding="utf-8")
     assert "0300-1234567" not in log_text
 
+
+def test_API13_get_approvals_lists_current_pending_interrupts_without_mutation(
+    tmp_path: Path,
+) -> None:
+    model = FakeChatModel(replies=[
+        tool_reply({
+            "name": "issue_refund",
+            "args": {"order_id": "QB-1001", "sku": "G-201", "reason": "Call 0300-1234567"},
+            "id": "refund-private",
+        }),
+        AIMessage(content="The refund was approved."),
+    ])
+    app = make_app(model, tmp_path)
+    with TestClient(app) as client:
+        pending = client.post("/chat", json={
+            "thread_id": "queue-thread", "message": "Refund my item",
+        }).json()
+        before = dict(app.state.pending_approvals)
+
+        response = client.get("/approvals")
+
+        assert response.status_code == 200
+        assert response.json() == [{
+            "thread_id": "queue-thread",
+            "approval": pending["approval"],
+        }]
+        assert "0300-1234567" not in response.text
+        assert app.state.pending_approvals == before
+        assert app.state.store.list_refunds() == []
+
+        decided = client.post("/approve", json={
+            "thread_id": "queue-thread", "decision": "approve", "reason": "Reviewed",
+        })
+        assert decided.status_code == 200
+        assert client.get("/approvals").json() == []
+
+
+def test_API14_cors_allows_only_configured_frontend_origins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "FRONTEND_ALLOWED_ORIGINS",
+        "https://quickbasket.example,http://localhost:3000",
+    )
+    app = make_app(FakeChatModel(replies=[]), tmp_path)
+    with TestClient(app) as client:
+        allowed = client.options("/chat", headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        })
+        disallowed = client.options("/chat", headers={
+            "Origin": "https://untrusted.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        })
+
+    assert allowed.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    assert allowed.headers.get("access-control-allow-credentials") is None
+    assert "POST" in allowed.headers.get("access-control-allow-methods", "")
+    assert "content-type" in allowed.headers.get("access-control-allow-headers", "").lower()
+    assert "*" not in allowed.headers.get("access-control-allow-origin", "")
+    assert disallowed.headers.get("access-control-allow-origin") is None
+
+
+def test_API14_cors_rejects_wildcard_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FRONTEND_ALLOWED_ORIGINS", "*")
+    with pytest.raises(ValueError, match="wildcard"):
+        make_app(FakeChatModel(replies=[]), tmp_path)
+
