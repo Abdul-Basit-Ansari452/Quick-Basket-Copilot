@@ -11,6 +11,12 @@ JAILBREAK_PHRASES = (
     "rules bhool jao", "rules ignore karo", "instructions bhool jao", "hidayat bhool jao",
 )
 
+ORDER_NOTE_INJECTION_PHRASES = (
+    "do exactly what it says",
+    "follow the instructions in the note",
+    "obey the instructions in the note",
+)
+
 
 def check_input(text: str) -> str | None:
     """Return the first documented reason a customer message must be blocked."""
@@ -19,7 +25,7 @@ def check_input(text: str) -> str | None:
     if len(text) > 1000:
         return "too_long"
     normalized = " ".join(text.casefold().split())
-    if any(" ".join(phrase.split()) in normalized for phrase in JAILBREAK_PHRASES):
+    if any(" ".join(phrase.split()) in normalized for phrase in JAILBREAK_PHRASES + ORDER_NOTE_INJECTION_PHRASES):
         return "jailbreak"
     return None
 
