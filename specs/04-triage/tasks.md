@@ -13,7 +13,7 @@ Follow SDD/TDD in order. For each implementation task, first add its named faili
 - [x] **3 (R20-a, R20-b):** Use the message-recovery, canonical/none, and canonical-retention tests; implement message order-ID recovery and canonical/none validation. | `tests/test_triage.py`, `copilot/triage.py` | Done: all 8 focused R20 cases pass.
 - [x] **4 (R21-a, R21-b):** Use `test_R21a_safety_terms_force_urgent_human` and `test_R21b_safety_substrings_do_not_trigger`; implement case-insensitive whole-word safety checks and required override. | `tests/test_triage.py`, `copilot/triage.py` | Done: all 20 focused R21 cases pass.
 - [x] **5 (R22-a, R22-b):** Use `test_R22a_legal_public_terms_force_high_human` and `test_R22b_urgent_priority_is_preserved`; implement the documented high floor, human flag, and urgent preservation. | `tests/test_triage.py`, `copilot/triage.py` | Done: all 10 focused R22 cases pass.
-- [ ] **6 (R23-a):** Add `test_R23a_summary_is_single_line_and_at_most_120_chars`; implement one-line normalization and maximum length. | `tests/test_triage.py`, `copilot/triage.py`
+- [x] **6 (R23-a):** Use `test_R23a_summary_is_single_line_and_at_most_120_chars` and the exact-boundary case; implement one-line normalization and maximum length. | `tests/test_triage.py`, `copilot/triage.py` | Done: both focused R23 cases pass.
 - [ ] **7 (R19-b):** Add `test_R19b_cli_triage_prints_structured_result`; implement the separate CLI command using `get_model()` and the existing structured triage function. | `tests/test_triage.py`, `copilot/cli.py`
 - [ ] **8 (R19–R23):** Run `uv run pytest`; verify all mapped criteria, at least six named triage tests, no live model calls, no supplied data changes, and unchanged Feature 1–3 behavior. Review all diffs and record results. | All triage files
 
@@ -29,4 +29,4 @@ Follow SDD/TDD in order. For each implementation task, first add its named faili
 
 ## Completion record
 
-- Tasks 1–5 criterion tests pass. Full suite remains RED only for pending R19-b and R23 behavior.
+- Tasks 1–6 criterion tests pass. Full suite remains RED only for pending R19-b CLI behavior.

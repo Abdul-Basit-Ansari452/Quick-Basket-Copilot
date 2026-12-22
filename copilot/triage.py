@@ -47,7 +47,8 @@ def apply_priority_rules(triage: TicketTriage, text: str) -> TicketTriage:
         order_id = triage.order_id
     else:
         order_id = None
-    updates: dict[str, str | bool | None] = {"order_id": order_id}
+    summary = " ".join(triage.summary.split())[:120]
+    updates: dict[str, str | bool | None] = {"order_id": order_id, "summary": summary}
     safety_pattern = r"(?<!\w)(?:" + "|".join(re.escape(term) for term in SAFETY_TERMS) + r")(?!\w)"
     legal_public_pattern = (
         r"(?<!\w)(?:" + "|".join(re.escape(term) for term in LEGAL_PUBLIC_TERMS) + r")(?!\w)"
