@@ -1,7 +1,7 @@
 # Spec: Guardrails and evaluations
 
 - Feature: Phase 1 Feature 3
-- Status: Checked against `CLIENT-BRIEF.md` and `TECH-REQUIREMENTS.md`
+- Status: Implementation and offline tests complete; live evaluation pending secure OpenAI configuration
 
 ## 1. Goal
 

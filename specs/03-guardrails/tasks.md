@@ -5,7 +5,7 @@
 
 Work sequentially, with each criterion test written before its implementation. Run `uv run pytest` after each implementation task; mark it complete only when its criterion tests and the full offline suite pass. Use fake models in automated tests. Preserve Feature 1/2 contracts and all supplied datasets. The real evaluation run is deferred until every implementation/test task is complete.
 
-Verification note: Tasks 1–21 are implemented and verified by the complete offline suite (134 passed, including 21 Feature 3 tests). Task 22 remains pending because live model evaluation is explicitly deferred by the user; no score or `evals/results.md` has been fabricated. Task 23 remains pending until the live G11/G12 targets can be reported for review.
+Verification note: Tasks 1–21 are implemented and verified by the complete offline suite (134 passed, including 21 Feature 3 tests). Task 22 remains pending because no secure API key or model configuration is available in `.env` or the environment. A key found in `.env.example` was removed from that template; it was not used for evaluation. No score or `evals/results.md` has been fabricated. Task 23 remains pending until the live G11/G12 targets can be reported for review.
 
 - [x] **1 (G1-a, G2-a):** Existing RED tests `test_G1a_input_reason_order_and_boundaries` and `test_G2a_all_phrases_match_case_and_extra_spaces` verified. | `tests/test_guardrails.py`
 - [x] **2 (G1-a, G2-a):** Implement `check_input(text)` with empty, >1,000 chars, and all 21 normalized phrases in required order. | `copilot/safety.py` | Done: both focused tests pass.
