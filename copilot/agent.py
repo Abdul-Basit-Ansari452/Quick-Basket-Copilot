@@ -14,7 +14,7 @@ from langchain.agents.middleware import (
     hook_config,
 )
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, ToolMessage
 from langchain_core.tools import BaseTool, tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.config import get_config
@@ -107,6 +107,7 @@ class _TurnLoggingMiddleware(AgentMiddleware):
         if not messages or not isinstance(messages[-1], HumanMessage):
             return None
         thread_id = str(get_config().get("configurable", {}).get("thread_id", ""))
+        self._model_calls[thread_id] = 0
         text = str(messages[-1].content)
         reason = check_input(text)
         if reason:
