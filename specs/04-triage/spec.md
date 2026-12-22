@@ -1,7 +1,7 @@
 # Spec: Ticket triage
 
 - Feature: Phase 1 Bonus Feature — Ticket Triage
-- Status: Draft; awaiting approval before tests or implementation
+- Status: Implementation complete; offline suite passed (183 tests, including 47 triage cases)
 
 ## 1. Goal
 
@@ -37,6 +37,7 @@ Provide staff with a separate CLI command that classifies one customer message i
 - **R22-a:** Given each R22 legal/public term or phrase, when priority rules are applied, then priority is at least `high` and `needs_human` is `True`.
 - **R22-b:** Given an input matching R22 while the classified priority is `urgent`, when priority rules are applied, then priority remains `urgent` and `needs_human` is `True`.
 - **R23-a:** Given a structured result whose summary contains line breaks and exceeds 120 characters, when triage completes, then its summary is a single line no longer than 120 characters.
+- **G7-a (inherited privacy requirement):** Given a triage message or summary containing supported personal data, when the structured model receives the message or the CLI prints the result, then supported personal data is replaced with the existing R5 labels.
 
 ## 5. Requirement-to-test mapping
 
@@ -53,6 +54,7 @@ Provide staff with a separate CLI command that classifies one customer message i
 | R22-a | `test_R22a_legal_public_terms_force_high_human` | Legal/public priority rule |
 | R22-b | `test_R22b_urgent_priority_is_preserved` | Priority floor behavior |
 | R23-a | `test_R23a_summary_is_single_line_and_at_most_120_chars` | Summary normalization and length cap |
+| G7-a | `test_G7a_triage_masks_customer_pii_before_structured_model`; output assertion in `test_R19b_cli_triage_prints_structured_result_without_creating_ticket` | Existing `mask_pii` before model input and CLI output |
 
 All tests use `FakeChatModel` and supplied fictional messages. CLI tests stub the configured model and assert no external call occurs.
 

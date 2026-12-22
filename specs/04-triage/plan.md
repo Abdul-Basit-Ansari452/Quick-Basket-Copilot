@@ -1,7 +1,7 @@
 # Plan: Ticket triage
 
 - Spec: `specs/04-triage/spec.md`
-- Status: Draft; awaiting approval before tests or implementation
+- Status: Implementation complete; offline suite passed
 
 ## 1. Approach
 
@@ -43,6 +43,7 @@ Each criterion is tested before its corresponding behavior. Run the focused test
 | R22-a | `test_R22a_legal_public_terms_force_high_human` | `apply_priority_rules` |
 | R22-b | `test_R22b_urgent_priority_is_preserved` | `apply_priority_rules` |
 | R23-a | `test_R23a_summary_is_single_line_and_at_most_120_chars` | `apply_priority_rules` |
+| G7-a | `test_G7a_triage_masks_customer_pii_before_structured_model`; output assertion in the R19-b CLI test | `triage_message`, CLI output |
 
 ## 5. Files
 

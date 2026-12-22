@@ -109,8 +109,11 @@ def test_R19b_cli_triage_prints_structured_result_without_creating_ticket(
 ) -> None:
     cli = importlib.import_module("copilot.cli")
     module = triage_module()
-    model = fake_model([valid_result(module, order_id="QB-1005")])
+    model = fake_model([
+        valid_result(module, order_id="QB-1005", summary="Call 0300-1234567 about the order"),
+    ])
     monkeypatch.setattr(cli.config, "get_model", lambda: model)
+    monkeypatch.setattr(cli, "Store", lambda: pytest.fail("triage must not create a ticket store"))
 
     cli.main(["triage", "Where is my order QB-1005?"])
 
@@ -118,6 +121,8 @@ def test_R19b_cli_triage_prints_structured_result_without_creating_ticket(
     parsed = json.loads(output)
     assert parsed["order_id"] == "QB-1005"
     assert parsed["category"] == "order_status"
+    assert "0300-1234567" not in output
+    assert "[PHONE]" in parsed["summary"]
 
 
 @pytest.mark.parametrize(

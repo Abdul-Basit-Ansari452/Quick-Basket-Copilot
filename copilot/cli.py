@@ -100,18 +100,37 @@ def _show_logs(last: int | None) -> None:
         print(f"{record['time']} {record['level']} {record['event']} {details}")
 
 
+def _triage(text: str) -> None:
+    """Print one structured triage result using the configured model."""
+    from copilot.triage import triage_message
+
+    result = triage_message(text, config.get_model())
+    print(mask_pii(json.dumps(result.model_dump(), ensure_ascii=False)))
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Dispatch staff terminal commands."""
     parser = argparse.ArgumentParser(prog="quickbasket")
-    parser.add_argument("command", choices=["chat", "logs"])
+    parser.add_argument("command", choices=["chat", "logs", "triage"])
+    parser.add_argument("message", nargs="?")
     parser.add_argument("--last", type=int)
     args = parser.parse_args(argv)
     if args.last is not None and args.last < 1:
         parser.error("--last must be a positive integer")
     if args.command == "chat":
+        if args.message is not None:
+            parser.error("chat does not accept a message argument")
         _chat()
-    else:
+    elif args.command == "logs":
+        if args.message is not None:
+            parser.error("logs does not accept a message argument")
         _show_logs(args.last)
+    else:
+        if args.last is not None:
+            parser.error("triage does not accept --last")
+        if args.message is None:
+            parser.error("triage requires one quoted customer message")
+        _triage(args.message)
 
 
 if __name__ == "__main__":
