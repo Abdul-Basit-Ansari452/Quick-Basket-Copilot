@@ -60,6 +60,10 @@ class LocalTraceSink:
 
     def __init__(self) -> None:
         self.records: list[dict[str, Any]] = []
+        # LangSmith's traceable middleware wrapper checks this SDK client
+        # capability before opening a model span. The local sink deliberately
+        # has no OTEL exporter.
+        self.otel_exporter = None
 
     def create_run(self, **payload: Any) -> None:
         self.records.append({"operation": "create", **payload})
@@ -193,6 +197,7 @@ def test_T3a_blocked_attack_trace_records_refusal_without_model_call_or_raw_text
     assert model.received_messages == []
     assert "LangGraph" in payload
     assert "FakeChatModel" not in payload
+    assert '"outcome": "guardrail_blocked"' in payload
     events = [json.loads(line) for line in (tmp_path / "blocked.jsonl").read_text().splitlines()]
     assert any(event["event"] == "guardrail_blocked" for event in events)
     contains_raw_attack = attack in payload
@@ -231,6 +236,8 @@ def test_T4a_refund_interrupt_and_staff_decision_are_correlated_without_changing
     }
     assert len(tokens) == 1
     assert THREAD not in payload
+    assert '"outcome": "approval_required"' in payload
+    assert '"staff_decision": "reject"' in payload
 
 
 def test_T5a_trace_payload_has_no_credentials_or_unmasked_personal_data(
