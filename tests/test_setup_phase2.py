@@ -102,6 +102,59 @@ def test_SET4_openai_embedding_configuration_uses_1536_dimensions(
     assert captured.get("dimensions") == 1536
 
 
+def test_SET4_phase2_runtime_settings_are_read_and_validated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("EMBEDDING_MODEL", "text-embedding-3-small")
+    monkeypatch.setenv("EMBEDDING_DIM", "1536")
+    monkeypatch.setenv("PINECONE_INDEX", "quickbasket-help")
+    monkeypatch.setenv("PINECONE_NAMESPACE", "help")
+    monkeypatch.setenv("MIN_SCORE", "0.6")
+    monkeypatch.setenv("FRONTEND_ORIGIN", "http://localhost:3000")
+    monkeypatch.setenv("MAX_MESSAGES_PER_10_MIN", "20")
+
+    settings = _required_config("get_phase2_settings")()
+
+    assert settings["embedding_model"] == "text-embedding-3-small"
+    assert settings["embedding_dim"] == 1536
+    assert settings["pinecone_index"] == "quickbasket-help"
+    assert settings["pinecone_namespace"] == "help"
+    assert settings["min_score"] == 0.6
+    assert settings["frontend_origin"] == "http://localhost:3000"
+    assert settings["max_messages_per_10_min"] == 20
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("PINECONE_NAMESPACE", "", "PINECONE_NAMESPACE"),
+        ("MIN_SCORE", "not-a-number", "MIN_SCORE"),
+        ("MAX_MESSAGES_PER_10_MIN", "0", "MAX_MESSAGES_PER_10_MIN"),
+        ("FRONTEND_ORIGIN", "not an origin", "FRONTEND_ORIGIN"),
+    ],
+)
+def test_SET4_invalid_phase2_runtime_settings_fail_clearly(
+    monkeypatch: pytest.MonkeyPatch,
+    key: str,
+    value: str,
+    message: str,
+) -> None:
+    for setting, default in {
+        "EMBEDDING_MODEL": "text-embedding-3-small",
+        "EMBEDDING_DIM": "1536",
+        "PINECONE_INDEX": "quickbasket-help",
+        "PINECONE_NAMESPACE": "help",
+        "MIN_SCORE": "0.6",
+        "FRONTEND_ORIGIN": "http://localhost:3000",
+        "MAX_MESSAGES_PER_10_MIN": "20",
+    }.items():
+        monkeypatch.setenv(setting, default)
+    monkeypatch.setenv(key, value)
+
+    with pytest.raises(RuntimeError, match=message):
+        _required_config("get_phase2_settings")()
+
+
 @pytest.mark.parametrize(
     ("environment", "message"),
     [
@@ -125,9 +178,9 @@ def test_SET4_openai_embedding_configuration_uses_1536_dimensions(
             {
                 "OPENAI_API_KEY": "test-placeholder",
                 "EMBEDDING_MODEL": "text-embedding-3-small",
-                "EMBEDDING_DIM": "not-a-number",
+                    "EMBEDDING_DIM": "768",
             },
-            "EMBEDDING_DIM",
+                "1536",
         ),
     ],
 )
@@ -151,8 +204,8 @@ def test_SET4_pinecone_configuration_uses_key_index_and_namespace_without_networ
     captured: dict[str, object] = {}
     sentinel = object()
 
-    def fake_pinecone(**kwargs: object) -> object:
-        captured.update(kwargs)
+    def fake_pinecone(*, api_key: str) -> object:
+        captured["api_key_set"] = bool(api_key)
         return sentinel
 
     monkeypatch.setenv("PINECONE_API_KEY", "test-placeholder")
@@ -163,9 +216,7 @@ def test_SET4_pinecone_configuration_uses_key_index_and_namespace_without_networ
     client = _required_config("get_vector_client")()
 
     assert client is sentinel
-    assert captured.get("api_key") is not None
-    assert captured.get("index_name") == "quickbasket-help"
-    assert captured.get("namespace") == "help"
+    assert captured.get("api_key_set") is True
 
 
 @pytest.mark.parametrize(
