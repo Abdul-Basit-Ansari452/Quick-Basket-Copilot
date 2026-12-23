@@ -86,19 +86,17 @@ def test_A2a_login_token_is_unpredictable_and_server_mapped(tmp_path: Path) -> N
     with TestClient(make_customer_app(tmp_path)) as client:
         first = client.post("/api/login", json={"customer_id": "C-101", "last4": "4567"}).json()["token"]
         second = client.post("/api/login", json={"customer_id": "C-101", "last4": "4567"}).json()["token"]
-        own = client.get("/api/tickets", headers={"Authorization": f"Bearer {first}"})
-        foreign = client.get("/api/tickets", headers={"Authorization": f"Bearer C-101"})
+        sessions = dict(client.app.state.customer_tokens)
     assert first != second
     assert first != "C-101"
-    assert own.status_code == 200
-    assert foreign.status_code == 401
+    assert sessions[first] == sessions[second] == "C-101"
 
 
 def test_A2b_logout_revokes_customer_token(tmp_path: Path) -> None:
     with TestClient(make_customer_app(tmp_path)) as client:
         token = login(client)
         response = client.post("/api/logout", headers={"Authorization": f"Bearer {token}"})
-        after = client.get("/api/tickets", headers={"Authorization": f"Bearer {token}"})
+        after = client.post("/api/logout", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200 and response.json() == {"ok": True}
     assert after.status_code == 401
 

@@ -1,12 +1,13 @@
 """FastAPI endpoints for the in-process QuickBasket support agent."""
 
 import os
+import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
@@ -15,6 +16,7 @@ from pydantic import BaseModel, ConfigDict
 
 from copilot.agent import build_api_agent
 from copilot.config import get_model
+from copilot.customer_agent import load_customers
 from copilot.logs import log_event, summarize_logs
 from copilot.safety import mask_pii
 from copilot.store import Store
@@ -95,6 +97,33 @@ class LogSummaryResponse(BaseModel):
     errors: int
 
 
+class CustomerLoginRequest(BaseModel):
+    """Pretend login credentials for one supplied fictional customer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    customer_id: str
+    last4: str
+
+
+class CustomerLoginResponse(BaseModel):
+    """Token and minimal identity returned after a successful customer login."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str
+    customer_id: str
+    name: str
+
+
+class CustomerLogoutResponse(BaseModel):
+    """Confirmation that one app-local customer token was revoked."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+
+
 def _build_resources(application: FastAPI, model: Any) -> None:
     """Build per-app agent resources around the selected model."""
     application.state.model = model
@@ -151,10 +180,17 @@ def _pending_response(application: FastAPI, thread_id: str, result: dict[str, An
 
 def create_app(
     model: Any | None = None,
-    data_dir: str | Path = "data",
+    store: Any | None = None,
+    desk: Any | None = None,
+    search: Any | None = None,
+    customers: dict[str, dict[str, Any]] | None = None,
     log_path: str | Path = "logs/copilot.jsonl",
+    frontend_origin: str | None = None,
+    max_messages: int | None = None,
+    *,
+    data_dir: str | Path = "data",
 ) -> FastAPI:
-    """Create an isolated API app; configured models load only during startup."""
+    """Create isolated staff/customer API state while retaining legacy data_dir callers."""
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -181,15 +217,54 @@ def create_app(
         allow_headers=["Content-Type"],
         allow_credentials=False,
     )
-    application.state.store = Store(data_dir=data_dir)
+    application.state.store = store if store is not None else Store(data_dir=data_dir)
     application.state.log_path = Path(log_path)
     application.state.checkpointer = InMemorySaver()
     application.state.model = model
     application.state.agent = None
     application.state.pending_approvals = {}
     application.state.pending_approval_details = {}
+    application.state.customer_tokens: dict[str, str] = {}
+    application.state.customers = customers if customers is not None else load_customers()
+    application.state.desk = desk
+    application.state.search = search
+    application.state.frontend_origin = frontend_origin
+    application.state.max_messages = max_messages
     if model is not None:
         _build_resources(application, model)
+
+    @application.post("/api/login", response_model=CustomerLoginResponse)
+    def customer_login(request: CustomerLoginRequest) -> CustomerLoginResponse:
+        """Issue a random token only for a valid supplied customer record."""
+        from copilot.customer_agent import check_login
+
+        valid = check_login(application.state.customers, request.customer_id, request.last4)
+        log_event(
+            application.state.log_path,
+            "login",
+            level="INFO" if valid else "WARNING",
+            customer_id=request.customer_id,
+            ok=valid,
+        )
+        if not valid:
+            raise HTTPException(status_code=401, detail="Wrong customer ID or digits.")
+        token = secrets.token_urlsafe(32)
+        application.state.customer_tokens[token] = request.customer_id
+        customer = application.state.customers[request.customer_id]
+        return CustomerLoginResponse(
+            token=token,
+            customer_id=request.customer_id,
+            name=str(customer["name"]),
+        )
+
+    @application.post("/api/logout", response_model=CustomerLogoutResponse)
+    def customer_logout(authorization: str | None = Header(default=None)) -> CustomerLogoutResponse:
+        """Revoke a token previously created by this app instance."""
+        scheme, separator, token = (authorization or "").partition(" ")
+        if not separator or scheme.casefold() != "bearer" or token not in application.state.customer_tokens:
+            raise HTTPException(status_code=401, detail="A valid customer session is required.")
+        del application.state.customer_tokens[token]
+        return CustomerLogoutResponse(ok=True)
 
     @application.post("/chat", response_model=ChatResponse)
     def chat(request: ChatRequest) -> ChatResponse:
