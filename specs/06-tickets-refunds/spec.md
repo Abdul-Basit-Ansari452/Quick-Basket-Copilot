@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 6 — Tickets and Refunds
 
 - Feature: Phase 2 Feature 6 — Tickets, handover and staff desk
-- Status: Draft — documentation only; no implementation, tests, tables, or migrations created
+- Status: Draft; 30 RED tests are written; Feature 6 application implementation, tables, and migrations have not started
 - Sources: `CLIENT-BRIEF-PHASE-2.md` T1–T13, `TECH-REQUIREMENTS-PHASE-2.md` sections 2–6, `specs/phase2-setup/`, and `specs/05-customer-assistant/`
 
 > The original Phase 2 client and technical documents remain unchanged. PostgreSQL/Neon and SQLAlchemy replace their SQLite persistence examples under the approved project stack.
@@ -81,8 +81,10 @@ The refund table stores completed payments only; pending/rejected approvals rema
 
 - **T1-a:** Given valid approved PostgreSQL settings, when the database factory is constructed, then it selects SQLAlchemy with Psycopg for the configured Neon `DATABASE_URL` without opening a connection or exposing the URL/credentials.
 - **T1-b:** Given a disposable local PostgreSQL integration database and the Feature 6 Alembic revision, when migrations are applied and a fresh session/desk is constructed, then created tickets and paid refunds remain available after the first session is closed. The test never targets Neon.
+- **T1-c:** Given a database unit-of-work fails after making a ticket/refund change, when its transaction exits with an error, then the session rolls back and no partial database state is visible to a new session.
 - **T2-a:** Given a valid normal or refund ticket, when it is saved and fetched, then every T2 field is preserved, the public number has the required format, and refund tickets retain SKU and amount (plus the original refund reason required by T8).
 - **T2-b:** Given invalid ticket summary length, R16 value, status, reason, oversized chat summary, or unmasked PII in the chat summary input, when it is created, then validation rejects or masks it before persistence and returns no partial ticket.
+- **T2-c:** Given ORM metadata is built, when relational constraints are inspected, then a paid refund ticket can reference its ticket, `(order_id, sku)` is unique in paid refunds, and the PostgreSQL active-ticket indexes enforce T7's order/reason duplicate scopes.
 - **T3-a:** Given any T3 source status and allowed destination, when staff changes status, then the transition succeeds and timestamps update.
 - **T3-b:** Given a T3-forbidden transition, including every transition from `closed`, when staff changes status, then the operation returns the contract's safe failure and leaves persisted ticket data unchanged.
 - **T4-a:** Given any T4 reason and a triage priority below its minimum, when the ticket is created, then the exact T4 minimum is retained; when triage priority is higher, the higher triage priority is retained.
@@ -139,8 +141,10 @@ Plan at least 20 deterministic named tests, one or more for each acceptance crit
 |---|---|
 | T1-a | `test_T1a_neon_engine_configuration_is_lazy_and_credential_safe` |
 | T1-b | `test_T1b_local_postgres_migration_persists_records_across_sessions` (opt-in local PostgreSQL integration) |
+| T1-c | `test_T1c_database_unit_of_work_rolls_back_after_exception` |
 | T2-a | `test_T2a_ticket_and_refund_ticket_preserve_required_fields` |
 | T2-b | `test_T2b_ticket_constraints_validate_fields_and_mask_chat_summary` |
+| T2-c | `test_T2c_refund_ticket_relationship_and_duplicate_line_constraints_are_defined` |
 | T3-a | `test_T3a_every_allowed_status_transition_succeeds` |
 | T3-b | `test_T3b_forbidden_transitions_and_closed_status_are_unchanged` |
 | T4-a | `test_T4a_ticket_reason_floor_and_higher_triage_priority_are_kept` |
@@ -151,14 +155,14 @@ Plan at least 20 deterministic named tests, one or more for each acceptance crit
 | T8-a | `test_T8a_ineligible_or_foreign_refund_creates_no_record_or_ticket` |
 | T8-b | `test_T8b_eligible_refund_at_or_below_1000_persists_once` |
 | T8-c | `test_T8c_eligible_refund_over_1000_creates_ticket_without_payment` |
-| T8-d | `test_T8d_approval_rechecks_store_rules_and_rolls_back_stale_refund` |
+| T8-d | `test_T8d_approval_rechecks_store_rules_and_rolls_back_stale_refund`, `test_T8d_eligible_refund_approval_persists_payment_and_resolves_ticket` |
 | T8-e | `test_T8e_rejection_records_reason_without_payment` |
 | T9-a | `test_T9a_customer_reply_contains_ticket_number_status_and_24_hour_text` |
-| T10-a | `test_T10a_customer_ticket_projection_is_scoped_and_hides_internal_fields` |
+| T10-a | `test_T10a_customer_ticket_projection_is_scoped_and_hides_internal_fields`, `test_T10b_customer_tickets_endpoint_returns_only_the_desk_projection` |
 | T11-a | `test_T11a_staff_queue_orders_active_tickets_by_urgency_then_age` |
 | T11-b | `test_T11b_staff_detail_reply_and_status_commands_follow_t3` |
 | T11-c | `test_T11c_staff_refund_commands_use_approval_and_rejection_workflows` |
-| T12-a | `test_T12a_ticket_refund_and_escalation_logs_keep_safe_contract` |
+| T12-a | `test_T12a_ticket_refund_and_escalation_logs_keep_safe_contract`, `test_T12b_staff_status_change_writes_ticket_updated_event`, `test_T12c_refund_trace_payload_redacts_personal_data_and_internal_note` |
 | T13-a | `test_T13a_customer_or_anonymous_request_cannot_approve_or_change_status` |
 | T13-b | `test_T13b_customer_api_and_tools_have_no_staff_mutation_contract` |
 

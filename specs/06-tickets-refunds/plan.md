@@ -1,7 +1,7 @@
 # Plan: Phase 2 Feature 6 — Tickets and Refunds
 
 - Spec: `specs/06-tickets-refunds/spec.md`
-- Status: Draft — planning only; implementation has not started
+- Status: Draft; RED tests are written; application implementation has not started
 
 ## 1. Implementation approach
 
@@ -36,7 +36,7 @@ copilot/api.py: preserve current customer/staff route names and response shapes
 copilot/logs.py + copilot/tracing.py: existing privacy-safe event/export boundary
 ```
 
-`copilot/config.py` remains the only environment/client construction point. `copilot/db.py` owns declarative metadata and creates a session factory from the existing engine factory; it must not connect on import. `copilot/models.py` contains only SQLAlchemy records. `copilot/repositories.py` owns transaction-scoped CRUD, uniqueness and query operations. `copilot/tickets.py` preserves the technical public desk names and returns. `Store` remains authoritative for R7–R14 and gets an injected persistent refund repository/transaction seam while retaining its current no-repository in-memory behavior for Phase 1 callers and tests.
+`copilot/config.py` remains the only environment/client construction point. `copilot/db.py` owns declarative metadata and creates a session factory from the existing engine factory; it must not connect on import. Its scoped unit-of-work commits on normal exit and rolls back on any exception. `copilot/models.py` contains only SQLAlchemy records. `copilot/repositories.py` owns transaction-scoped CRUD, uniqueness and query operations. `copilot/tickets.py` preserves the technical public desk names and returns. `Store` remains authoritative for R7–R14 and gets an injected persistent refund repository/transaction seam while retaining its current no-repository in-memory behavior for Phase 1 callers and tests.
 
 Create one session per repository operation or API/CLI unit-of-work and always close it. For a compound staff approval, share one transaction between the Store's final refund recheck/insert and the ticket's resolved update; commit both or roll both back. API import/app construction stays lazy and test dependency injection remains available. Customer-facing repository calls always receive the authenticated `customer_id` from Feature 5's verified session/context, never a model or request-supplied identity.
 
@@ -106,7 +106,7 @@ The exact split between `db.py` and `repositories.py` may be kept smaller if the
 
 ## 7. Test strategy
 
-- Add named RED tests from spec §8 before the corresponding code; use real rules only with fictional fixture data and injected fake triage/model responses.
+- Add named RED tests from spec §8 before the corresponding code; use real rules only with fictional fixture data and injected fake triage/model responses. Verify normal unit-of-work commit and exception rollback through the shared session lifecycle, including no partial ticket/refund state.
 - Unit/repository tests use an isolated SQLAlchemy SQLite in-memory engine only as an offline test double and do not configure application production code for SQLite.
 - Block outbound sockets and patch `config.get_database_engine`, `get_model`, tracing, and log paths where relevant. Do not load a real `.env` or call OpenAI, Pinecone, Neon, or LangSmith.
 - Add an opt-in `postgres`-marked integration set only for schema details SQLite cannot prove. It uses an explicitly supplied disposable local PostgreSQL `TEST_DATABASE_URL`, validates a local host, applies/drops only its own test schema, and never runs against Neon/cloud. It is excluded from standard offline `uv run pytest` unless invoked intentionally.
