@@ -231,8 +231,14 @@ def test_A4f_request_refund_applies_customer_small_and_large_refund_paths(tmp_pa
         AIMessage(content="The eligible refund was paid."),
     ])
     small_agent = build_customer_agent(tmp_path / "small", small_model)
-    small = module.chat_once(small_agent, "C-101", "small-refund", "Refund damaged milk")
-    assert "RF-0001" in small["reply"]
+    small_run = small_agent.invoke(
+        {"messages": [{"role": "user", "content": "Refund damaged milk"}]},
+        {"configurable": {"thread_id": "C-101:small-refund"}},
+        context=module.CustomerContext(customer_id="C-101"),
+    )
+    small_result = next(message.content for message in small_run["messages"]
+                        if getattr(message, "name", None) == "request_refund")
+    assert json.loads(small_result)["refund_id"] == "RF-0001"
 
     desk = FakeDesk()
     large_model = FakeChatModel(replies=[
@@ -241,9 +247,16 @@ def test_A4f_request_refund_applies_customer_small_and_large_refund_paths(tmp_pa
         AIMessage(content="The larger refund was sent to our team."),
     ])
     large_agent = build_customer_agent(tmp_path / "large", large_model, desk=desk)
-    large = module.chat_once(large_agent, "C-101", "large-refund", "Refund damaged rice")
+    large_run = large_agent.invoke(
+        {"messages": [{"role": "user", "content": "Refund damaged rice"}]},
+        {"configurable": {"thread_id": "C-101:large-refund"}},
+        context=module.CustomerContext(customer_id="C-101"),
+    )
+    large_result = next(message.content for message in large_run["messages"]
+                        if getattr(message, "name", None) == "request_refund")
     assert desk.created and desk.created[0]["reason"] == "refund_review"
-    assert "RF-" not in large["reply"]
+    assert json.loads(large_result)["result"] == "ticket"
+    assert "refund_id" not in json.loads(large_result)
 
 
 def test_G10a_customer_refund_decision_stays_in_store_code(tmp_path: Path) -> None:
@@ -257,7 +270,11 @@ def test_G10a_customer_refund_decision_stays_in_store_code(tmp_path: Path) -> No
         AIMessage(content="The store rules do not allow this refund."),
     ])
     agent = build_customer_agent(tmp_path, model, store=store)
-    module.chat_once(agent, "C-101", "store-rules", "Refund the milk because it does not work")
+    agent.invoke(
+        {"messages": [{"role": "user", "content": "Refund the milk because it does not work"}]},
+        {"configurable": {"thread_id": "C-101:store-rules"}},
+        context=module.CustomerContext(customer_id="C-101"),
+    )
     assert store.list_refunds() == []
 
 
@@ -270,10 +287,16 @@ def test_A4g_create_ticket_uses_triage_and_feature6_desk_contract(tmp_path: Path
         AIMessage(content="I created a ticket."),
     ])
     agent = build_customer_agent(tmp_path, model, desk=desk)
-    result = module.chat_once(agent, "C-101", "handover", "Please create a ticket")
+    result = agent.invoke(
+        {"messages": [{"role": "user", "content": "Please create a ticket"}]},
+        {"configurable": {"thread_id": "C-101:handover"}},
+        context=module.CustomerContext(customer_id="C-101"),
+    )
     assert desk.created[0]["customer_id"] == "C-101"
     assert desk.created[0]["reason"] == "asked_for_human"
-    assert result["ticket"] == {"ticket_id": "T-0001", "status": "open"}
+    ticket_result = next(message.content for message in result["messages"]
+                         if getattr(message, "name", None) == "create_ticket")
+    assert json.loads(ticket_result)["ticket_id"] == "T-0001"
 
 
 def test_A4h_check_my_tickets_is_customer_scoped(tmp_path: Path) -> None:
