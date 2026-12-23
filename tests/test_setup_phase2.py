@@ -50,6 +50,9 @@ def test_SET2_env_example_has_phase2_settings_and_empty_secret_placeholders() ->
     assert values["PINECONE_INDEX"]
     assert values["PINECONE_NAMESPACE"]
     assert values["DATABASE_URL"] == ""
+    assert values["FRONTEND_ALLOWED_ORIGINS"] == (
+        "http://localhost:3000,http://127.0.0.1:3000"
+    )
     assert values["OPENAI_API_KEY"] == ""
     assert values["PINECONE_API_KEY"] == ""
     assert values["LANGSMITH_API_KEY"] == ""
