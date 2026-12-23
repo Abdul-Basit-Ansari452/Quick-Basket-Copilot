@@ -201,6 +201,8 @@ def test_T2a_ticket_and_refund_ticket_preserve_required_fields(ticket_stack: tup
         priority="high",
         chat_summary="Refund request for an item",
         refund={"sku": "G-201", "amount": 2350, "refund_reason": "damaged"},
+        language="english",
+        needs_human=True,
     )
 
     assert ticket["ok"] is True
@@ -217,6 +219,8 @@ def test_T2a_ticket_and_refund_ticket_preserve_required_fields(ticket_stack: tup
     assert record["refund_sku"] == "G-201"
     assert record["refund_amount"] == 2350
     assert record["refund_reason"] == "damaged"
+    assert record["language"] == "english"
+    assert record["needs_human"] is True
     assert record["created_at"] is not None and record["updated_at"] is not None
 
 
@@ -267,7 +271,7 @@ def test_T2c_refund_ticket_relationship_and_duplicate_line_constraints_are_defin
 
 
 def test_T3a_every_allowed_status_transition_succeeds(ticket_stack: tuple[Any, Any, Any]) -> None:
-    desk, _, _ = ticket_stack
+    desk, tickets, _ = ticket_stack
     expected = {
         "open": {"in_progress", "waiting_on_customer", "resolved"},
         "in_progress": {"waiting_on_customer", "resolved"},
@@ -371,7 +375,32 @@ def test_T6a_customer_ticket_creation_uses_r19_r23_triage_contract(
     assert desk.created[0]["priority"] == "high"
     assert desk.created[0]["order_id"] == "QB-1001"
     assert desk.created[0]["summary"] == "Damaged grocery item"
+    assert desk.created[0]["language"] == "english"
+    assert desk.created[0]["needs_human"] is True
     assert triage.language == "english" and triage.needs_human is True
+
+
+def test_T6b_triage_failure_keeps_ticket_with_nullable_triage_fields(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    customer_agent = importlib.import_module("copilot.customer_agent")
+    monkeypatch.setattr(
+        customer_agent, "triage_message",
+        lambda text, model: (_ for _ in ()).throw(RuntimeError("fake triage failure")),
+    )
+    desk = FakeDesk()
+
+    result = customer_agent._create_customer_ticket(
+        model=object(), desk=desk, customers=sample_customers(), customer_id="C-101",
+        reason="asked_for_human", summary="Please help me",
+    )
+
+    assert result["ok"] is True
+    assert len(desk.created) == 1
+    assert desk.created[0]["reason"] == "asked_for_human"
+    assert desk.created[0]["priority"] == "normal"
+    assert desk.created[0]["language"] is None
+    assert desk.created[0]["needs_human"] is None
 
 
 def test_T7a_duplicate_order_handover_adds_note_and_reuses_ticket(ticket_stack: tuple[Any, Any, Any]) -> None:
@@ -775,7 +804,10 @@ def test_T13a_customer_or_anonymous_request_cannot_approve_or_change_status(tmp_
             self.calls += 1
             return {"messages": [AIMessage(content="Approved")], "__interrupt__": []}
 
-    application = make_customer_app(tmp_path, FakeChatModel(replies=[]))
+    application = make_customer_app(
+        tmp_path, FakeChatModel(replies=[]),
+        staff_credentials=("staff-fixture", "offline-test-only-password"),
+    )
     agent = CountingAgent()
     application.state.agent = agent
     application.state.pending_approvals["staff-thread"] = "pending-interrupt"
@@ -790,9 +822,73 @@ def test_T13a_customer_or_anonymous_request_cannot_approve_or_change_status(tmp_
             json={"thread_id": "staff-thread", "decision": "approve", "reason": "approved"},
         )
 
-    assert anonymous.status_code < 200 or anonymous.status_code >= 300
-    assert customer.status_code < 200 or customer.status_code >= 300
+    assert anonymous.status_code == 401
+    assert customer.status_code == 403
     assert agent.calls == 0
+
+
+def test_T13c_staff_login_issues_staff_role_token_without_exposing_credentials(
+    tmp_path: Path,
+) -> None:
+    from tests.test_customer_api import login, make_customer_app
+
+    username = "staff-fixture"
+    password = "offline-test-only-password"
+    app = make_customer_app(
+        tmp_path, FakeChatModel(replies=[]), staff_credentials=(username, password),
+    )
+    with TestClient(app) as client:
+        valid = client.post("/api/staff/login", json={"username": username, "password": password})
+        invalid = client.post("/api/staff/login", json={"username": username, "password": "wrong"})
+        customer_token = login(client)
+        self_assign = client.post("/api/login", json={
+            "customer_id": "C-101", "last4": "4567", "role": "staff",
+        })
+
+    assert valid.status_code == 200
+    assert valid.json()["role"] == "staff"
+    assert valid.json()["token"]
+    assert set(valid.json()) == {"token", "role"}
+    assert username not in valid.text and password not in valid.text
+    assert invalid.status_code == 401
+    assert invalid.json() == {"detail": "Invalid staff credentials."}
+    assert self_assign.status_code == 422
+    assert customer_token not in valid.text
+
+
+def test_T13d_all_staff_routes_require_staff_role(tmp_path: Path) -> None:
+    from tests.test_customer_api import login, make_customer_app
+
+    model = FakeChatModel(replies=[AIMessage(content="Staff chat response")])
+    app = make_customer_app(
+        tmp_path, model, staff_credentials=("staff-fixture", "offline-test-only-password"),
+    )
+    route_calls = (
+        ("POST", "/chat", {"thread_id": "staff-route", "message": "hello"}),
+        ("POST", "/approve", {
+            "thread_id": "unknown", "decision": "approve", "reason": "reviewed",
+        }),
+        ("GET", "/approvals", None),
+        ("GET", "/tickets", None),
+        ("GET", "/refunds", None),
+        ("GET", "/logs/summary", None),
+    )
+    with TestClient(app) as client:
+        customer_token = login(client)
+        staff_login = client.post("/api/staff/login", json={
+            "username": "staff-fixture", "password": "offline-test-only-password",
+        })
+        assert staff_login.status_code == 200, staff_login.text
+        staff_headers = {"Authorization": f"Bearer {staff_login.json()['token']}"}
+        for method, path, body in route_calls:
+            anonymous = client.request(method, path, json=body)
+            customer = client.request(
+                method, path, headers={"Authorization": f"Bearer {customer_token}"}, json=body,
+            )
+            staff = client.request(method, path, headers=staff_headers, json=body)
+            assert anonymous.status_code == 401, (method, path, anonymous.text)
+            assert customer.status_code == 403, (method, path, customer.text)
+            assert staff.status_code not in {401, 403}, (method, path, staff.text)
 
 
 def test_T13b_customer_api_and_tools_have_no_staff_mutation_contract(

@@ -44,9 +44,10 @@ def app_module():
 
 def make_customer_app(tmp_path: Path, model: FakeChatModel | None = None, *,
                       max_messages: int | None = None, frontend_origin: str | None = None,
-                      search: FakeSearch | None = None, desk: FakeDesk | None = None):
+                      search: FakeSearch | None = None, desk: FakeDesk | None = None,
+                      staff_credentials: tuple[str, str] | None = None):
     """Inject only offline fakes, including the not-yet-implemented Feature 6 boundary."""
-    return app_module().create_app(
+    app_settings: dict[str, Any] = dict(
         model=model or FakeChatModel(replies=[]),
         store=Store(data_dir=DATA),
         desk=desk or FakeDesk(),
@@ -56,6 +57,9 @@ def make_customer_app(tmp_path: Path, model: FakeChatModel | None = None, *,
         frontend_origin=frontend_origin,
         max_messages=max_messages,
     )
+    if staff_credentials is not None:
+        app_settings["staff_credentials"] = staff_credentials
+    return app_module().create_app(**app_settings)
 
 
 def login(client: TestClient, customer_id: str = "C-101", last4: str = "4567") -> str:
