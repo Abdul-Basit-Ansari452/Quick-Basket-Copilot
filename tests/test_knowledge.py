@@ -329,3 +329,21 @@ def test_E1a_help_eval_contract_has_twenty_expected_source_cases() -> None:
     cases = [json.loads(line) for line in (PROJECT_ROOT / "evals" / "help_cases.jsonl").read_text(encoding="utf-8").splitlines()]
     assert len(cases) == 20
     assert all({"id", "question", "expected_file"} <= case.keys() for case in cases)
+
+
+def test_K5b_rebuild_index_command_reports_page_and_chunk_counts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """K5-b: the ingestion command uses configured factories and prints actual counts."""
+    from copilot import cli, knowledge
+
+    monkeypatch.setattr(cli.config, "get_phase2_settings", lambda: {"pinecone_index": "help-index"})
+    monkeypatch.setattr(cli.config, "get_vector_client", lambda: object())
+    monkeypatch.setattr(cli.config, "get_embeddings", lambda: DeterministicEmbeddings())
+    monkeypatch.setattr(knowledge, "build_index", lambda *args, **kwargs: {"pages": 20, "chunks": 37})
+
+    cli.main(["rebuild-index"])
+
+    output = capsys.readouterr().out
+    assert "20" in output and "pages" in output.lower()
+    assert "37" in output and "chunks" in output.lower()
