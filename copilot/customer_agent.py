@@ -17,6 +17,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from copilot.store import normalize_order_id
 from copilot.triage import LEGAL_PUBLIC_TERMS, SAFETY_TERMS, triage_message
+from copilot.logs import log_event
 
 
 CUSTOMER_TOOL_NAMES = [
@@ -45,16 +46,55 @@ TOOL_FAILURE_MESSAGE = "Sorry, that support lookup failed. I can create a ticket
 class _CustomerToolFailureMiddleware(AgentMiddleware):
     """Return a safe, non-provider-specific result when a customer tool fails."""
 
+    def __init__(self, log_path: str | Path) -> None:
+        super().__init__()
+        self.log_path = Path(log_path)
+
     def wrap_tool_call(self, request: ToolCallRequest, handler: Any) -> Any:
+        customer_id = request.runtime.context.customer_id
+        name = request.tool_call["name"]
+        thread_id = request.runtime.config.get("configurable", {}).get("thread_id")
+        ok = True
         try:
-            return handler(request)
+            result = handler(request)
         except Exception:
-            return ToolMessage(
+            ok = False
+            result = ToolMessage(
                 content=TOOL_FAILURE_MESSAGE,
                 tool_call_id=request.tool_call["id"],
-                name=request.tool_call["name"],
+                name=name,
                 status="error",
             )
+            log_event(
+                self.log_path, "error", level="ERROR", customer_id=customer_id,
+                thread_id=thread_id, where=f"tool:{name}", error="Tool execution failed.",
+            )
+        log_event(
+            self.log_path, "tool_call", customer_id=customer_id, thread_id=thread_id,
+            tool=name, args=request.tool_call.get("args", {}), ok=ok, ms=0,
+        )
+        try:
+            payload = json.loads(str(result.content)) if isinstance(result, ToolMessage) else {}
+        except (TypeError, json.JSONDecodeError):
+            payload = {}
+        if isinstance(payload, dict):
+            if name == "create_ticket" and payload.get("ok") and payload.get("ticket_id"):
+                log_event(
+                    self.log_path, "ticket_created", customer_id=customer_id,
+                    ticket_id=payload["ticket_id"], reason=request.tool_call.get("args", {}).get("reason", ""),
+                    priority=payload.get("priority", "normal"),
+                )
+            elif name == "request_refund" and payload.get("result") == "paid":
+                log_event(
+                    self.log_path, "refund_paid", customer_id=customer_id,
+                    refund_id=payload.get("refund_id", ""), amount=payload.get("amount", 0),
+                )
+            elif name == "request_refund" and payload.get("result") == "ticket":
+                log_event(
+                    self.log_path, "refund_ticket", customer_id=customer_id,
+                    ticket_id=payload.get("ticket_id", ""), amount=payload.get("amount", 0),
+                )
+        return result
 
 _HUMAN_HANDOVER_PHRASES = (
     "human", "real person", "talk to someone", "talk to a person", "customer care",
@@ -275,15 +315,18 @@ def build_customer_agent(
     log_path: str | Path = "logs/copilot.jsonl",
 ) -> Any:
     """Create the customer tool agent with injected services and context schema."""
-    del log_path
-    return create_agent(
+    agent = create_agent(
         model=model,
         tools=_customer_tools(model, store, desk, search, customers),
         system_prompt=CUSTOMER_SYSTEM_PROMPT,
         context_schema=CustomerContext,
-        middleware=[_CustomerToolFailureMiddleware()],
+        middleware=[_CustomerToolFailureMiddleware(log_path)],
         checkpointer=checkpointer if checkpointer is not None else InMemorySaver(),
     )
+    from copilot.tracing import create_privacy_tracer
+
+    tracer = create_privacy_tracer()
+    return agent.with_config({"callbacks": [tracer]}) if tracer is not None else agent
 
 
 def chat_once(agent: Any, customer_id: str, chat_id: str, message: str) -> dict[str, Any]:

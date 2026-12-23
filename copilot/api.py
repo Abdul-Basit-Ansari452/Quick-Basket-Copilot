@@ -355,9 +355,28 @@ def create_app(
             if handover.get("ok"):
                 result_ticket = {"ticket_id": str(handover["ticket_id"]),
                                  "status": str(handover["status"])}
+                log_event(
+                    application.state.log_path, "escalated", customer_id=customer_id,
+                    reason=handover_reason, ticket_id=result_ticket["ticket_id"],
+                )
+                log_event(
+                    application.state.log_path, "ticket_created", customer_id=customer_id,
+                    ticket_id=result_ticket["ticket_id"], reason=handover_reason,
+                    priority="urgent" if handover_reason == "safety" else "high" if handover_reason == "legal" else "normal",
+                )
+        log_event(
+            application.state.log_path, "message_in", customer_id=customer_id,
+            thread_id=f"{customer_id}:{request.chat_id}",
+            text=mask_pii(request.message), chars=len(mask_pii(request.message)),
+        )
         try:
             turn = chat_once(application.state.customer_agent, customer_id, request.chat_id, request.message)
         except Exception:
+            log_event(
+                application.state.log_path, "error", level="ERROR", customer_id=customer_id,
+                thread_id=f"{customer_id}:{request.chat_id}", where="customer_chat",
+                error="Customer agent request failed.",
+            )
             turn = {
                 "reply": "Sorry, I could not complete that support lookup. I can create a ticket for our team to help.",
                 "sources": [],
@@ -369,6 +388,11 @@ def create_app(
             suffix = f" Ticket {result_ticket['ticket_id']} is {result_ticket['status']}. Our team replies within 24 hours."
             if result_ticket["ticket_id"] not in reply:
                 reply = reply.rstrip() + suffix
+        log_event(
+            application.state.log_path, "message_out", customer_id=customer_id,
+            thread_id=f"{customer_id}:{request.chat_id}", text=reply,
+            chars=len(reply),
+        )
         return CustomerChatResponse(
             chat_id=request.chat_id,
             reply=reply,
