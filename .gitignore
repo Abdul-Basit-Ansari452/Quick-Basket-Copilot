@@ -1,4 +1,4 @@
-# Secrets: never put these on GitHub
+# Secrets
 .env
 .env.*
 !.env.example
@@ -10,7 +10,19 @@ __pycache__/
 .pytest_cache/
 .uv-cache/
 
-# Logs from running the copilot
+# Logs
 logs/
 
+# Frontend
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# Operating system
 .DS_Store
+
+# Local database artifacts
+db/
+qdrant_data/
