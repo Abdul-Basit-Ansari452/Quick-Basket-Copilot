@@ -11,6 +11,7 @@ from typing import Any
 
 from langchain.agents import create_agent
 from langchain.tools import ToolRuntime, tool
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from copilot.store import normalize_order_id
@@ -242,3 +243,38 @@ def build_customer_agent(
         context_schema=CustomerContext,
         checkpointer=checkpointer if checkpointer is not None else InMemorySaver(),
     )
+
+
+def chat_once(agent: Any, customer_id: str, chat_id: str, message: str) -> dict[str, Any]:
+    """Run one customer message on its isolated agent thread and project results."""
+    result = agent.invoke(
+        {"messages": [{"role": "user", "content": message}]},
+        {"configurable": {"thread_id": f"{customer_id}:{chat_id}"}},
+        context=CustomerContext(customer_id=customer_id),
+    )
+    messages = result.get("messages", [])
+    reply = next(
+        (str(item.content) for item in reversed(messages)
+         if isinstance(item, AIMessage) and not item.tool_calls),
+        "Sorry, I could not complete that request. Please try again or ask for a support ticket.",
+    )
+    sources: list[str] = []
+    ticket: dict[str, str] | None = None
+    for item in messages:
+        if not isinstance(item, ToolMessage):
+            continue
+        try:
+            payload = json.loads(str(item.content))
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if item.name == "search_help" and isinstance(payload, dict) and payload.get("found"):
+            for entry in payload.get("results", []):
+                source = entry.get("source") if isinstance(entry, dict) else None
+                if isinstance(source, str) and source not in sources:
+                    sources.append(source)
+        if item.name in {"create_ticket", "request_refund"} and isinstance(payload, dict):
+            ticket_id = payload.get("ticket_id")
+            status = payload.get("status")
+            if ticket_id and status and (item.name == "create_ticket" or payload.get("result") == "ticket"):
+                ticket = {"ticket_id": str(ticket_id), "status": str(status)}
+    return {"reply": reply, "sources": sources, "ticket": ticket}

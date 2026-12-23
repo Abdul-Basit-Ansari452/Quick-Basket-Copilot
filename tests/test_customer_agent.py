@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
 from tests.fakes import DeterministicEmbeddings, FakeChatModel
@@ -432,7 +432,8 @@ def test_A6b_customer_and_chat_threads_are_isolated(tmp_path: Path) -> None:
     agent = build_customer_agent(tmp_path, model)
     module.chat_once(agent, "C-101", "same-id", "first")
     module.chat_once(agent, "C-102", "same-id", "second")
-    assert len(model.received_messages[-1]) == 1
+    assert [message.content for message in model.received_messages[-1]
+            if isinstance(message, HumanMessage)] == ["second"]
 
 
 def test_G9a_customer_agent_enforces_eight_model_calls_per_turn(tmp_path: Path) -> None:
