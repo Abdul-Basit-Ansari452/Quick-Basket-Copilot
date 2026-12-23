@@ -560,6 +560,53 @@ def test_T8b_eligible_refund_at_or_below_1000_persists_once() -> None:
     assert len(repository.rows) == 1
 
 
+def test_T8b_sql_refund_repository_persists_and_enforces_item_line_uniqueness() -> None:
+    db = _feature6_module("copilot.db")
+    repositories = _feature6_module("copilot.repositories")
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    db.Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    repository = repositories.RefundRepository(factory)
+    row = {
+        "customer_id": "C-101", "order_id": "QB-1001", "sku": "F-102",
+        "reason": "damaged", "amount": 520, "ticket_id": None,
+    }
+
+    saved = repository.save_paid(row)
+    duplicate = repository.save_paid(row)
+
+    assert saved == {"ok": True, "refund_id": "RF-0001", "amount": 520}
+    assert repository.has_item("QB-1001", "F-102") is True
+    assert duplicate == {"ok": False, "error": "Item line was already refunded."}
+    assert repository.all()[0]["customer_id"] == "C-101"
+    engine.dispose()
+
+
+def test_T8a_refund_repository_failure_fails_closed_without_saving() -> None:
+    from sqlalchemy.exc import SQLAlchemyError
+
+    class FailedLookup:
+        def has_item(self, order_id: str, sku: str) -> bool:
+            del order_id, sku
+            raise SQLAlchemyError("sensitive internal database details")
+
+        def save_paid(self, row: dict[str, Any]) -> dict[str, Any]:
+            raise AssertionError(f"failed lookup must not save a refund: {row!r}")
+
+        def list_refunds(self) -> list[dict[str, Any]]:
+            return []
+
+    store = Store(data_dir=DATA, today="2026-12-21", refund_repository=FailedLookup())
+
+    result = store.issue_refund("QB-1001", "F-102", "damaged")
+
+    assert result == {"ok": False, "error": "Refund could not be checked."}
+    assert "sensitive internal database details" not in str(result)
+
+
 def test_T8c_eligible_refund_over_1000_creates_ticket_without_payment(tmp_path: Path) -> None:
     customer_agent = importlib.import_module("copilot.customer_agent")
     from copilot.triage import TicketTriage

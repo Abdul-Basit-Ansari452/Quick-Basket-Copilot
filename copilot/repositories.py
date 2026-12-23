@@ -7,6 +7,7 @@ from typing import Any
 from uuid import uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from copilot.db import session_scope
@@ -172,3 +173,34 @@ class RefundRepository:
         with self._session_factory() as session:
             refunds = session.scalars(select(Refund).order_by(Refund.created_at, Refund.id))
             return [refund_record(refund) for refund in refunds]
+
+    def has_item(self, order_id: str, sku: str) -> bool:
+        """Return whether the order line already has a completed refund."""
+        with self._session_factory() as session:
+            return session.scalar(
+                select(Refund.id).where(Refund.order_id == order_id, Refund.sku == sku)
+            ) is not None
+
+    def save_paid(self, row: dict[str, Any]) -> dict[str, Any]:
+        """Persist one Store-approved refund and assign its public number."""
+        provisional_id = f"R-{uuid4().hex[:16]}"
+        try:
+            with session_scope(self._session_factory) as session:
+                refund = Refund(refund_id=provisional_id, **row)
+                session.add(refund)
+                session.flush()
+                refund.refund_id = f"RF-{refund.id:04d}"
+                session.flush()
+                saved = {
+                    "refund_id": refund.refund_id,
+                    "customer_id": refund.customer_id,
+                    "order_id": refund.order_id,
+                    "sku": refund.sku,
+                    "reason": refund.reason,
+                    "amount": refund.amount,
+                    "ticket_id": refund.ticket_id,
+                    "created_at": refund.created_at,
+                }
+            return {"ok": True, "refund_id": saved["refund_id"], "amount": saved["amount"]}
+        except IntegrityError:
+            return {"ok": False, "error": "Item line was already refunded."}

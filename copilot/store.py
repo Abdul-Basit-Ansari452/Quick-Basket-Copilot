@@ -6,6 +6,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
 from copilot.config import store_today
 from copilot.safety import mask_pii
 
@@ -21,7 +23,12 @@ def normalize_order_id(text: str) -> str | None:
 class Store:
     """Read supplied store data and keep each instance's actions separate."""
 
-    def __init__(self, data_dir: str | Path = "data", today: str | None = None) -> None:
+    def __init__(
+        self,
+        data_dir: str | Path = "data",
+        today: str | None = None,
+        refund_repository: Any | None = None,
+    ) -> None:
         folder = Path(data_dir)
         self.today = today if today is not None else store_today()
         self._orders: dict[str, dict[str, Any]] = {
@@ -32,6 +39,15 @@ class Store:
             product["sku"]: product
             for product in json.loads((folder / "products.json").read_text(encoding="utf-8"))
         }
+        customers_path = folder / "customers.json"
+        customers = json.loads(customers_path.read_text(encoding="utf-8")) if customers_path.is_file() else []
+        self._customer_by_order = {
+            normalize_order_id(str(order_id)): customer["customer_id"]
+            for customer in customers
+            for order_id in customer.get("order_ids", [])
+            if normalize_order_id(str(order_id)) is not None
+        }
+        self._refund_repository = refund_repository
         self._tickets: list[dict[str, Any]] = []
         self._refunds: list[dict[str, Any]] = []
 
@@ -102,10 +118,18 @@ class Store:
         )
         if line is None:
             return {"eligible": False, "amount": 0, "message": "Item is not in this order."}
-        if any(
+        already_refunded = any(
             refund["order_id"] == canonical_id and refund["sku"] == line["sku"]
             for refund in self._refunds
-        ):
+        )
+        if self._refund_repository is not None:
+            try:
+                already_refunded = already_refunded or self._refund_repository.has_item(
+                    canonical_id, line["sku"],
+                )
+            except SQLAlchemyError:
+                return {"eligible": False, "amount": 0, "message": "Refund could not be checked."}
+        if already_refunded:
             return {"eligible": False, "amount": 0, "message": "Item line was already refunded."}
         normalized_reason = re.sub(r"[ -]+", "_", reason.strip().casefold())
         allowed_reasons = {
@@ -135,7 +159,14 @@ class Store:
             "message": "Eligible for refund.",
         }
 
-    def issue_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
+    def issue_refund(
+        self,
+        order_id: str,
+        sku: str,
+        reason: str,
+        customer_id: str | None = None,
+        ticket_id: str | None = None,
+    ) -> dict[str, Any]:
         """Recheck all refund rules and save one successful line refund."""
         decision = self.check_refund(order_id, sku, reason)
         if not decision["eligible"]:
@@ -144,6 +175,27 @@ class Store:
         order = self._orders[canonical_id]
         line = next(item for item in order["items"] if item["sku"].casefold() == sku.casefold())
         normalized_reason = re.sub(r"[ -]+", "_", reason.strip().casefold())
+        if self._refund_repository is not None:
+            owner_id = self._customer_by_order.get(canonical_id)
+            if customer_id is not None and owner_id is not None and customer_id != owner_id:
+                return {"ok": False, "error": "Order not found."}
+            if owner_id is None:
+                return {"ok": False, "error": "Order owner could not be verified."}
+            try:
+                saved = self._refund_repository.save_paid({
+                    "customer_id": owner_id,
+                    "order_id": canonical_id,
+                    "sku": line["sku"],
+                    "reason": normalized_reason,
+                    "amount": decision["amount"],
+                    "ticket_id": ticket_id,
+                })
+            except (IntegrityError, SQLAlchemyError):
+                return {"ok": False, "error": "Refund could not be saved."}
+            if not saved.get("ok"):
+                return {"ok": False, "error": str(saved.get("error", "Item line was already refunded."))}
+            return {"ok": True, "refund_id": saved["refund_id"], "amount": decision["amount"]}
+
         refund_id = f"RF-{len(self._refunds) + 1:04d}"
         self._refunds.append({
             "refund_id": refund_id,
@@ -192,4 +244,6 @@ class Store:
 
     def list_refunds(self) -> list[dict[str, Any]]:
         """Return this store's saved refunds."""
+        if self._refund_repository is not None:
+            return self._refund_repository.list_refunds()
         return list(self._refunds)

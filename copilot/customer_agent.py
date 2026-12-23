@@ -356,7 +356,7 @@ def _customer_tools(
             return _json({"result": "refused", "message": str(decision.get("message", "Refund not eligible."))})
         amount = decision.get("amount", 0)
         if amount <= 1000:
-            payment = store.issue_refund(canonical, sku, reason)
+            payment = store.issue_refund(canonical, sku, reason, customer_id=customer_id)
             if not payment.get("ok"):
                 return _json({"result": "refused", "message": str(payment.get("error", "Refund not eligible."))})
             return _json({"result": "paid", "refund_id": payment["refund_id"], "amount": payment["amount"]})
