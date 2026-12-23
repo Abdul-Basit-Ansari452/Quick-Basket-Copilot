@@ -388,8 +388,12 @@ def create_app(
         if configured is None:
             raise HTTPException(status_code=503, detail="Staff login is not configured.")
         configured_username, configured_password = configured
-        valid_username = hmac.compare_digest(request.username, configured_username)
-        valid_password = hmac.compare_digest(request.password, configured_password)
+        valid_username = hmac.compare_digest(
+            request.username.encode("utf-8"), configured_username.encode("utf-8"),
+        )
+        valid_password = hmac.compare_digest(
+            request.password.encode("utf-8"), configured_password.encode("utf-8"),
+        )
         if not (valid_username and valid_password):
             raise HTTPException(status_code=401, detail="Invalid staff credentials.")
         token = secrets.token_urlsafe(32)

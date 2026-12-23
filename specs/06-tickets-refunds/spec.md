@@ -109,7 +109,7 @@ The refund table stores completed payments only; pending/rejected approvals rema
 - **T13-b:** Given customer routes and API schemas are inspected, when Feature 6 is integrated, then no customer endpoint or customer tool accepts an approval decision or status mutation input.
 - **T13-c:** Given server-configured staff credentials, when `POST /api/staff/login` receives matching credentials, then it issues an unpredictable bearer session with the staff role; invalid credentials return the same HTTP 401 response, and customers cannot choose a role or elevate their own session.
 - **T13-d:** Given each existing staff-only route (`POST /chat`, `POST /approve`, `GET /approvals`, `GET /tickets`, `GET /refunds`, `GET /logs/summary`), when the caller has a staff token, then the existing operation is allowed; missing/invalid tokens get 401 and customer tokens get 403.
-- **T13-e (approved role extension):** Given staff credentials are not configured, when staff login is attempted, then the API returns a safe HTTP 503 response; given a valid staff token, when it is used on a customer-only route, then it is not treated as a customer session and returns HTTP 403.
+- **T13-e (approved role extension):** Given staff credentials are not configured, when staff login is attempted, then the API returns a safe HTTP 503 response; given only one credential is configured, when configuration is loaded, then it raises a generic pair-required error without echoing values; given a valid staff token, when it is used on a customer-only route, then it is not treated as a customer session and returns HTTP 403.
 
 ## 6. API and command contracts
 

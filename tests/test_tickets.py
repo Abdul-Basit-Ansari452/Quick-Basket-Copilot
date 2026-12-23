@@ -1150,6 +1150,13 @@ def test_T13e_staff_token_does_not_grant_customer_access_or_expose_missing_confi
 ) -> None:
     from tests.test_customer_api import make_customer_app
     api = importlib.import_module("copilot.api")
+    config = importlib.import_module("copilot.config")
+
+    monkeypatch.setenv("STAFF_USERNAME", "partial-staff-fixture")
+    monkeypatch.setenv("STAFF_PASSWORD", "")
+    with pytest.raises(RuntimeError, match="must both be configured") as configuration_error:
+        config.get_staff_credentials()
+    assert "partial-staff-fixture" not in str(configuration_error.value)
 
     monkeypatch.setattr(api, "get_staff_credentials", lambda: None)
     unconfigured = make_customer_app(tmp_path / "unconfigured", FakeChatModel(replies=[]))
