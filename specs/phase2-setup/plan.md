@@ -98,3 +98,11 @@ Tests must not construct clients that connect, call model APIs, use a real `.env
 | `AGENTS.md` | Primarily documents Phase 1 paths/providers and does not describe Phase 2 stack. | Planned update will state the approved Phase 2 stack, source-document precedence for substitutions, and Phase 1 preservation. |
 | Current `.env.example` vs Phase 1 settings | Phase 2 file carries new settings; existing OpenAI and LangSmith settings are also required. | Keep Phase 1 entries and add/retain approved Phase 2 placeholders; do not put secret values in the tracked example. |
 
+## 9. Verified starter input baseline
+
+Before setup implementation, the supplied Phase 2 inputs were inventoried and parsed without modifying them: 20 help Markdown pages, 25 customer records with customer ID/phone/order IDs, 20 help evaluation lines, 10 handover lines, and 10 attack lines. The sorted SHA-256 manifest over those 24 files is:
+
+`14493091b9ad75ddc16b56e425e05cf582aeaaee4bb174a5d00b9c9fe5d8bde3`
+
+To verify later, hash each relative path and file content using SHA-256, sort paths ordinally, serialize each row as `<relative-path> <file-sha256>` joined with LF, then SHA-256 the resulting UTF-8 manifest. Source client and technical requirement documents are retained verbatim.
+
