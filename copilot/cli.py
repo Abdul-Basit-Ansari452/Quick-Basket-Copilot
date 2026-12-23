@@ -111,13 +111,27 @@ def _triage(text: str) -> None:
 def main(argv: Sequence[str] | None = None) -> None:
     """Dispatch staff terminal commands."""
     parser = argparse.ArgumentParser(prog="quickbasket")
-    parser.add_argument("command", choices=["chat", "logs", "triage"])
+    parser.add_argument("command", choices=["chat", "logs", "triage", "rebuild-index"])
     parser.add_argument("message", nargs="?")
     parser.add_argument("--last", type=int)
     args = parser.parse_args(argv)
     if args.last is not None and args.last < 1:
         parser.error("--last must be a positive integer")
-    if args.command == "chat":
+    if args.command == "rebuild-index":
+        if args.message is not None:
+            parser.error("rebuild-index does not accept a message argument")
+        if args.last is not None:
+            parser.error("rebuild-index does not accept --last")
+        from copilot.knowledge import build_index
+
+        settings = config.get_phase2_settings()
+        result = build_index(
+            config.get_vector_client(),
+            config.get_embeddings(),
+            collection=str(settings["pinecone_index"]),
+        )
+        print(f"Indexed {result['pages']} pages into {result['chunks']} chunks.")
+    elif args.command == "chat":
         if args.message is not None:
             parser.error("chat does not accept a message argument")
         _chat()
