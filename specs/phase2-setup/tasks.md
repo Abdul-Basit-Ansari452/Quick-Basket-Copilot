@@ -1,0 +1,28 @@
+# Tasks: Phase 2 Setup
+
+- Spec: `specs/phase2-setup/spec.md`
+- Plan: `specs/phase2-setup/plan.md`
+- Status: Planning only; no implementation or tests started
+
+> Execute one task at a time. Write or update the named offline criterion tests before configuration implementation. Do not alter Phase 1 business rules, supplied datasets, or source client documents.
+
+- [ ] 1 (S1–S8, X1–X5): Capture setup baseline, inspect Phase 1 contracts and Phase 2 starter files, and record hashes of supplied help/customer/evaluation inputs. | Files: `AGENTS.md`, `CLIENT-BRIEF-PHASE-2.md`, `TECH-REQUIREMENTS-PHASE-2.md`, `data/help/`, `data/customers.json`, `evals/*phase2*` | Done when: stack conflicts are documented and supplied inputs have a repeatable baseline.
+- [ ] 2 (P1, S1): Update `AGENTS.md` with Phase 2 work order, OpenAI embedding, Pinecone, Neon/PostgreSQL and migration tooling guidance, while retaining Phase 1 rules. | Files: `AGENTS.md` | Done when: project instructions describe the approved stack and preserve all existing safety and SDD/TDD practices.
+- [ ] 3 (P1, P2, S3, G18): Reconcile dependencies, environment placeholders, and ignore rules with approved stack. | Files: `pyproject.toml`, `.env.example`, `.gitignore` | Done when: required stack packages/settings are represented, credentials are empty in tracked example, local secret/database/vector paths are ignored, and obsolete Phase 2 provider/storage choices are not introduced.
+- [ ] 4 (P1): Regenerate and validate the uv lockfile from the approved dependency manifest. | Files: `uv.lock` | Done when: uv reports a consistent lock and dependency metadata reflects the approved stack without installing or contacting external services as part of application tests.
+- [ ] 5 (P2–P5, S3, S6, G18): Add offline setup tests for manifest, environment placeholders, ignore policy, and mocked configuration selection. | Files: `tests/test_setup_phase2.py` | Done when: at least three named setup tests cover SET-1 through SET-4 and no test opens external connections.
+- [ ] 6 (P3, P4): Implement only the settings and injectable constructor seams needed for approved OpenAI, Pinecone, and Neon configuration. | Files: `copilot/config.py`, `tests/test_setup_phase2.py` | Done when: configuration tests pass using injected environment values and mocks; no test or import performs a live service request.
+- [ ] 7 (P6, P7, S7): Run the complete offline suite and verify Phase 1 regression compatibility. | Files: `tests/`, `specs/phase2-setup/tasks.md` | Done when: at least three setup tests and all existing Phase 1 tests pass with external calls blocked.
+- [ ] 8 (X1–X5, K1–K8, A1–A12, T1–T13, G13–G18, E1–E3): Review requirement mapping, supplied-file hashes, secrets, tracked files, and setup diff; record completion only for criteria actually satisfied. | Files: `specs/phase2-setup/spec.md`, `specs/phase2-setup/plan.md`, `specs/phase2-setup/tasks.md`, repository status | Done when: Phase 1 is preserved, supplied inputs are unchanged, no credentials are tracked, all setup tests pass, and setup documentation is accurate.
+- [ ] Final: Run `uv run pytest`, inspect `git diff` and `git status`, then set spec status to Done only after all setup acceptance criteria pass. | Files: all setup files | Done when: offline suite is green, no live service was contacted, and the checklist accurately records verified outcomes.
+
+## Criterion-to-task map
+
+| Criterion | Task(s) | Test |
+|---|---:|---|
+| SET-1 | 3, 4, 5 | `test_SET1_phase2_dependencies_match_approved_stack` |
+| SET-2 | 3, 5 | `test_SET2_env_example_has_phase2_defaults_and_empty_secret_placeholders` |
+| SET-3 | 3, 5, 8 | `test_SET3_env_and_local_database_paths_are_git_ignored` |
+| SET-4 | 5, 6 | `test_SET4_configuration_selects_approved_providers_without_network` |
+| SET-5 | 5, 7, Final | `test_SET5_setup_and_phase1_regression_tests_run_offline` |
+| SET-6 | 1, 7, 8 | `test_SET6_setup_preserves_phase1_contracts_and_supplied_phase2_inputs` |
