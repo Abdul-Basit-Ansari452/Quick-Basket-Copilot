@@ -389,6 +389,7 @@ def create_app(
             handover = _create_customer_ticket(
                 model=application.state.model,
                 desk=application.state.desk,
+                customers=application.state.customers,
                 customer_id=customer_id,
                 reason=handover_reason,
                 summary=request.message,

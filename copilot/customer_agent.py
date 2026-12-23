@@ -238,19 +238,30 @@ def _owned_order_id(
 
 
 def _create_customer_ticket(
-    *, model: Any, desk: Any, customer_id: str, reason: str, summary: str,
+    *, model: Any, desk: Any, customers: dict[str, dict[str, Any]],
+    customer_id: str, reason: str, summary: str,
     order_id: str | None = None,
 ) -> dict[str, Any]:
     """Triage a handover and use the injected Feature 6 desk contract."""
     safe_summary = " ".join(summary.split())[:200] or "Customer support request"
     category = "other"
-    priority: str | None = None
+    default_priority = {
+        "not_found": "normal", "asked_for_human": "normal", "refund_review": "high",
+        "safety": "urgent", "legal": "high", "chat_flagged": "high", "tool_error": "normal",
+    }.get(reason, "normal")
+    priority_rank = {"low": 0, "normal": 1, "high": 2, "urgent": 3}
+    priority = default_priority
     triaged_order_id = order_id
     try:
         triage = triage_message(safe_summary, model)
         category = triage.category
-        priority = triage.priority
-        triaged_order_id = triage.order_id or order_id
+        candidate_order_id = triage.order_id or order_id
+        triaged_order_id = (
+            _owned_order_id(customers, customer_id, candidate_order_id)
+            if candidate_order_id else None
+        )
+        if priority_rank.get(triage.priority, 0) > priority_rank[default_priority]:
+            priority = triage.priority
         safe_summary = triage.summary or safe_summary
     except Exception:
         # The technical contract requires preserving the handover on triage failure.
@@ -341,6 +352,7 @@ def _customer_tools(
         ticket = _create_customer_ticket(
             model=model,
             desk=desk,
+            customers=customers,
             customer_id=customer_id,
             reason="refund_review",
             summary=f"Refund review for order {canonical}, item {sku}: {reason}",
@@ -363,6 +375,7 @@ def _customer_tools(
         result = _create_customer_ticket(
             model=model,
             desk=desk,
+            customers=customers,
             customer_id=customer_id,
             reason=reason,
             summary=summary,

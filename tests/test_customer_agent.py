@@ -299,6 +299,30 @@ def test_A4g_create_ticket_uses_triage_and_feature6_desk_contract(tmp_path: Path
     assert json.loads(ticket_result)["ticket_id"] == "T-0001"
 
 
+def test_G14b_ticket_triage_cannot_attach_foreign_order_or_lower_t4_priority(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    module = customer_agent_module()
+    from copilot.triage import TicketTriage
+
+    desk = FakeDesk()
+    triage = TicketTriage(
+        category="order_status", priority="low", language="english",
+        order_id="QB-1002", summary="Customer asks for help", needs_human=True,
+    )
+    monkeypatch.setattr(module, "triage_message", lambda summary, model: triage)
+    model = FakeChatModel(replies=[
+        AIMessage(content="", tool_calls=[{"name": "create_ticket", "args": {
+            "summary": "Please help with QB-1002", "reason": "asked_for_human",
+            "order_id": None}, "id": "foreign-ticket"}]),
+        AIMessage(content="I have sent this to our team."),
+    ])
+    agent = build_customer_agent(tmp_path, model, desk=desk)
+    module.chat_once(agent, "C-101", "triage-isolation", "Please help with QB-1002")
+    assert desk.created[0]["order_id"] is None
+    assert desk.created[0]["priority"] == "normal"
+
+
 def test_A4h_check_my_tickets_is_customer_scoped(tmp_path: Path) -> None:
     module = customer_agent_module()
     desk = FakeDesk()

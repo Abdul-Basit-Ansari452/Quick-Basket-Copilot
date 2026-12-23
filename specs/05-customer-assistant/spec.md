@@ -91,7 +91,7 @@ Keep existing staff routes (`/chat`, `/approve`, `/approvals`, `/tickets`, `/ref
 - **A4-e:** Given an owned order item and refund reason, when `check_refund` runs, then the existing Store refund rules decide eligibility and amount; a foreign order is not passed through as owned.
 - **A4-f:** Given an owned order item, when `request_refund` runs, then an ineligible result is refused without a refund; an eligible amount at or below Rs 1,000 is issued by Store rules, and an eligible amount over Rs 1,000 creates/returns a staff refund ticket without payment.
 - **G10-a:** Given any customer refund request, when eligibility or payment is decided, then existing Store code applies the R7–R14 rules and the model cannot override the result; a customer refund over Rs 1,000 is routed to a staff ticket under X2.
-- **A4-g:** Given an allowed handover request, when `create_ticket` runs, then the customer ID comes from context, existing `triage_message` supplies triage, and the Feature 6 desk receives the technical `create` contract; triage failure follows the technical fallback and does not lose the ticket.
+- **A4-g:** Given an allowed handover request, when `create_ticket` runs, then the customer ID comes from context, existing `triage_message` supplies triage, any triage-derived order ID is rechecked against that customer's ownership, the higher priority from T4 and triage is kept, and the Feature 6 desk receives the technical `create` contract; triage failure follows the technical fallback and does not lose the ticket.
 - **A4-h:** Given a customer session, when `check_my_tickets` runs, then it calls the desk only for that session's customer ID.
 - **G1–G3-a:** Given empty, over-1,000-character, or matched jailbreak input, when customer chat receives it, then existing input guardrails block it before any model call and return the exact prescribed refusal with the required safe log event.
 - **G4-a:** Given three input/output guardrail blocks in one customer chat, when the third block occurs, then exactly one `other`/`high` ticket with summary `Chat blocked 3 times` is created for the authenticated customer and `chat_flagged` is logged.
@@ -139,6 +139,7 @@ Keep existing staff routes (`/chat`, `/approve`, `/approvals`, `/tickets`, `/ref
 | A4-f | `test_A4f_request_refund_applies_customer_small_and_large_refund_paths` |
 | G10-a | `test_G10a_customer_refund_decision_stays_in_store_code` |
 | A4-g | `test_A4g_create_ticket_uses_triage_and_feature6_desk_contract` |
+| A4-g/G14 | `test_G14b_ticket_triage_cannot_attach_foreign_order_or_lower_t4_priority` |
 | A4-h | `test_A4h_check_my_tickets_is_customer_scoped` |
 | G1–G3-a | `test_G1_G3a_customer_blocked_inputs_never_reach_model` |
 | G4-a | `test_G4a_three_customer_guardrail_blocks_create_one_flag_ticket` |
