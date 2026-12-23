@@ -460,12 +460,23 @@ def test_G14a_context_customer_is_required_for_all_private_tools(
                if tool.name not in {"search_help", "find_products"})
 
 
-def test_G17a_refund_tool_is_limited_to_two_calls_per_customer_chat(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_G17a_refund_tool_is_limited_to_two_calls_per_customer_chat(tmp_path: Path) -> None:
     module = customer_agent_module()
-    captured: dict[str, Any] = {}
-    monkeypatch.setattr(module, "create_agent", lambda **kwargs: captured.update(kwargs) or object())
-    build_customer_agent(tmp_path)
-    middleware = captured.get("middleware", ())
-    assert any("request_refund" in repr(item) and "2" in repr(item) for item in middleware)
+    desk = FakeDesk()
+
+    class LargeRefundStore:
+        def check_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
+            return {"eligible": True, "amount": 2000, "message": "Eligible for refund."}
+
+        def issue_refund(self, order_id: str, sku: str, reason: str) -> dict[str, Any]:
+            raise AssertionError("Large refunds must not be paid by the customer agent.")
+
+    calls = [AIMessage(content="", tool_calls=[{
+        "name": "request_refund",
+        "args": {"order_id": "QB-1001", "sku": "G-201", "reason": "damaged"},
+        "id": f"refund-{index}",
+    }]) for index in range(3)]
+    model = FakeChatModel(replies=[*calls, AIMessage(content="I can help with that request.")])
+    agent = build_customer_agent(tmp_path, model, desk=desk, store=LargeRefundStore())
+    module.chat_once(agent, "C-101", "refund-limit", "Please request the refund three times")
+    assert len(desk.created) == 2

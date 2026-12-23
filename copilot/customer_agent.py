@@ -10,7 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddleware, ToolCallRequest, hook_config
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    ModelCallLimitMiddleware,
+    ToolCallLimitMiddleware,
+    ToolCallRequest,
+    hook_config,
+)
 from langchain.tools import ToolRuntime, tool
 from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, ToolMessage
 from langgraph.config import get_config
@@ -392,6 +398,9 @@ def build_customer_agent(
             _CustomerGuardrailMiddleware(desk, log_path),
             _CustomerToolFailureMiddleware(log_path),
             ModelCallLimitMiddleware(run_limit=8, exit_behavior="end"),
+            ToolCallLimitMiddleware(
+                tool_name="request_refund", thread_limit=2, exit_behavior="continue",
+            ),
         ],
         checkpointer=checkpointer if checkpointer is not None else InMemorySaver(),
     )
