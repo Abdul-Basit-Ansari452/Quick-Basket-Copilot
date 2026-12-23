@@ -1,5 +1,6 @@
 """FastAPI endpoints for the in-process QuickBasket support agent."""
 
+import hmac
 import os
 import secrets
 import time
@@ -17,7 +18,13 @@ from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
 
 from copilot.agent import build_api_agent
-from copilot.config import get_embeddings, get_model, get_phase2_settings, get_vector_client
+from copilot.config import (
+    get_embeddings,
+    get_model,
+    get_phase2_settings,
+    get_staff_credentials,
+    get_vector_client,
+)
 from copilot.customer_agent import (
     CustomerContext,
     _create_customer_ticket,
@@ -127,6 +134,24 @@ class CustomerLoginResponse(BaseModel):
     name: str
 
 
+class StaffLoginRequest(BaseModel):
+    """Credentials configured only on the trusted backend."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    username: str
+    password: str
+
+
+class StaffLoginResponse(BaseModel):
+    """Opaque app-local bearer session with the staff role."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str
+    role: Literal["staff"]
+
+
 class CustomerLogoutResponse(BaseModel):
     """Confirmation that one app-local customer token was revoked."""
 
@@ -224,9 +249,23 @@ def _customer_id_for_token(application: FastAPI, authorization: str | None) -> s
     """Resolve the app-local bearer token or reject the customer request."""
     scheme, separator, token = (authorization or "").partition(" ")
     customer_id = application.state.customer_tokens.get(token) if separator and scheme.casefold() == "bearer" else None
+    if separator and scheme.casefold() == "bearer" and token in application.state.staff_tokens:
+        raise HTTPException(status_code=403, detail="Customer permission is required.")
     if customer_id is None:
         raise HTTPException(status_code=401, detail="A valid customer session is required.")
     return customer_id
+
+
+def _require_staff(application: FastAPI, authorization: str | None) -> None:
+    """Require a valid staff bearer token, distinguishing authentication from role failure."""
+    scheme, separator, token = (authorization or "").partition(" ")
+    if not separator or scheme.casefold() != "bearer" or not token:
+        raise HTTPException(status_code=401, detail="A valid staff session is required.")
+    if token in application.state.staff_tokens:
+        return
+    if token in application.state.customer_tokens:
+        raise HTTPException(status_code=403, detail="Staff permission is required.")
+    raise HTTPException(status_code=401, detail="A valid staff session is required.")
 
 
 def _pending_response(application: FastAPI, thread_id: str, result: dict[str, Any]) -> ChatResponse:
@@ -263,8 +302,17 @@ def create_app(
     max_messages: int | None = None,
     *,
     data_dir: str | Path = "data",
+    staff_credentials: tuple[str, str] | None = None,
 ) -> FastAPI:
     """Create isolated staff/customer API state while retaining legacy data_dir callers."""
+    if staff_credentials is not None and (
+        len(staff_credentials) != 2
+        or not isinstance(staff_credentials[0], str)
+        or not staff_credentials[0].strip()
+        or not isinstance(staff_credentials[1], str)
+        or not staff_credentials[1].strip()
+    ):
+        raise ValueError("STAFF_USERNAME and STAFF_PASSWORD must both be configured.")
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -308,6 +356,8 @@ def create_app(
     application.state.pending_approvals = {}
     application.state.pending_approval_details = {}
     application.state.customer_tokens: dict[str, str] = {}
+    application.state.staff_tokens: set[str] = set()
+    application.state.staff_credentials = staff_credentials
     application.state.customers = customers if customers is not None else load_customers()
     application.state.desk = desk
     application.state.search = search
@@ -325,6 +375,26 @@ def create_app(
     application.state.customer_locked_until: dict[str, float] = {}
     if model is not None:
         _build_resources(application, model)
+
+    @application.post("/api/staff/login", response_model=StaffLoginResponse)
+    def staff_login(request: StaffLoginRequest) -> StaffLoginResponse:
+        """Issue a staff token only when submitted credentials match backend configuration."""
+        try:
+            configured = application.state.staff_credentials or get_staff_credentials()
+        except RuntimeError:
+            raise HTTPException(
+                status_code=503, detail="Staff login is not configured.",
+            ) from None
+        if configured is None:
+            raise HTTPException(status_code=503, detail="Staff login is not configured.")
+        configured_username, configured_password = configured
+        valid_username = hmac.compare_digest(request.username, configured_username)
+        valid_password = hmac.compare_digest(request.password, configured_password)
+        if not (valid_username and valid_password):
+            raise HTTPException(status_code=401, detail="Invalid staff credentials.")
+        token = secrets.token_urlsafe(32)
+        application.state.staff_tokens.add(token)
+        return StaffLoginResponse(token=token, role="staff")
 
     @application.post("/api/login", response_model=CustomerLoginResponse)
     def customer_login(request: CustomerLoginRequest) -> CustomerLoginResponse:
@@ -369,6 +439,8 @@ def create_app(
     def customer_logout(authorization: str | None = Header(default=None)) -> CustomerLogoutResponse:
         """Revoke a token previously created by this app instance."""
         scheme, separator, token = (authorization or "").partition(" ")
+        if separator and scheme.casefold() == "bearer" and token in application.state.staff_tokens:
+            raise HTTPException(status_code=403, detail="Customer permission is required.")
         if not separator or scheme.casefold() != "bearer" or token not in application.state.customer_tokens:
             raise HTTPException(status_code=401, detail="A valid customer session is required.")
         del application.state.customer_tokens[token]
@@ -474,8 +546,12 @@ def create_app(
         ])
 
     @application.post("/chat", response_model=ChatResponse)
-    def chat(request: ChatRequest) -> ChatResponse:
+    def chat(
+        request: ChatRequest,
+        authorization: str | None = Header(default=None),
+    ) -> ChatResponse:
         """Run one agent turn with history isolated by the supplied thread ID."""
+        _require_staff(application, authorization)
         try:
             result = application.state.agent.invoke(
                 {"messages": [{"role": "user", "content": request.message}]},
@@ -512,8 +588,12 @@ def create_app(
             ) from None
 
     @application.post("/approve", response_model=ChatResponse)
-    def approve(request: ApproveRequest) -> ChatResponse:
+    def approve(
+        request: ApproveRequest,
+        authorization: str | None = Header(default=None),
+    ) -> ChatResponse:
         """Resume exactly the pending refund interrupt recorded for this thread."""
+        _require_staff(application, authorization)
         interrupt_id = application.state.pending_approvals.get(request.thread_id)
         if interrupt_id is None:
             raise HTTPException(status_code=409, detail="No pending approval for this thread.")
@@ -566,19 +646,22 @@ def create_app(
             ) from None
 
     @application.get("/approvals", response_model=list[PendingApprovalResponse])
-    def approvals() -> list[PendingApprovalResponse]:
+    def approvals(authorization: str | None = Header(default=None)) -> list[PendingApprovalResponse]:
         """Return the app's current masked pending interrupts without changing them."""
+        _require_staff(application, authorization)
         return [
             PendingApprovalResponse(thread_id=thread_id, approval=details)
             for thread_id, details in application.state.pending_approval_details.items()
         ]
 
     @application.get("/tickets", response_model=list[TicketResponse])
-    def tickets() -> list[TicketResponse]:
+    def tickets(authorization: str | None = Header(default=None)) -> list[TicketResponse]:
         """Return existing staff tickets with privacy-masked summaries."""
+        _require_staff(application, authorization)
+        list_persisted = getattr(application.state.desk, "list_tickets", None)
         records = (
-            application.state.desk.list_tickets()
-            if application.state.desk is not None
+            list_persisted()
+            if callable(list_persisted)
             else application.state.store.list_tickets()
         )
         return [
@@ -587,18 +670,21 @@ def create_app(
         ]
 
     @application.get("/refunds", response_model=list[RefundResponse])
-    def refunds() -> list[RefundResponse]:
+    def refunds(authorization: str | None = Header(default=None)) -> list[RefundResponse]:
         """Return existing paid refund records without changing refund state."""
+        _require_staff(application, authorization)
+        list_persisted = getattr(application.state.desk, "list_refunds", None)
         records = (
-            application.state.desk.list_refunds()
-            if application.state.desk is not None
+            list_persisted()
+            if callable(list_persisted)
             else application.state.store.list_refunds()
         )
         return [RefundResponse(**refund) for refund in records]
 
     @application.get("/logs/summary", response_model=LogSummaryResponse)
-    def log_summary() -> LogSummaryResponse:
+    def log_summary(authorization: str | None = Header(default=None)) -> LogSummaryResponse:
         """Return the existing summary counters without changing log format."""
+        _require_staff(application, authorization)
         return LogSummaryResponse(**summarize_logs(application.state.log_path))
 
     return application

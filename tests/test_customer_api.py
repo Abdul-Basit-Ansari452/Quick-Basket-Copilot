@@ -114,8 +114,9 @@ def test_A8a_customer_api_exposes_only_documented_routes_and_schemas(tmp_path: P
         ("/api/chat", "POST"), ("/api/tickets", "GET"),
     }
     assert expected <= routes
-    customer_routes = {(path, method) for path, method in routes if path.startswith("/api/")}
-    assert customer_routes == expected
+    approved_staff_login = {("/api/staff/login", "POST")}
+    api_routes = {(path, method) for path, method in routes if path.startswith("/api/")}
+    assert api_routes == expected | approved_staff_login
 
 
 def test_A8b_invalid_customer_request_is_rejected_before_agent_call(tmp_path: Path) -> None:

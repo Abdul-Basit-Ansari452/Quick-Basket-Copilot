@@ -792,8 +792,17 @@ def test_T6a_staff_ticket_response_includes_persisted_triage_fields(
     )
     from tests.test_customer_api import make_customer_app
 
-    with TestClient(make_customer_app(tmp_path, FakeChatModel(replies=[]), desk=desk)) as client:
-        response = client.get("/tickets")
+    app = make_customer_app(
+        tmp_path, FakeChatModel(replies=[]), desk=desk,
+        staff_credentials=("staff-fixture", "offline-test-only-password"),
+    )
+    with TestClient(app) as client:
+        staff_login = client.post("/api/staff/login", json={
+            "username": "staff-fixture", "password": "offline-test-only-password",
+        })
+        response = client.get("/tickets", headers={
+            "Authorization": f"Bearer {staff_login.json()['token']}",
+        })
 
     assert response.status_code == 200
     assert response.json()[0]["ticket_id"] == created["ticket_id"]
@@ -1073,15 +1082,15 @@ def test_T13a_customer_or_anonymous_request_cannot_approve_or_change_status(tmp_
 
 
 def test_T13c_staff_login_issues_staff_role_token_without_exposing_credentials(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from tests.test_customer_api import login, make_customer_app
 
     username = "staff-fixture"
     password = "offline-test-only-password"
-    app = make_customer_app(
-        tmp_path, FakeChatModel(replies=[]), staff_credentials=(username, password),
-    )
+    monkeypatch.setenv("STAFF_USERNAME", username)
+    monkeypatch.setenv("STAFF_PASSWORD", password)
+    app = make_customer_app(tmp_path, FakeChatModel(replies=[]))
     with TestClient(app) as client:
         valid = client.post("/api/staff/login", json={"username": username, "password": password})
         invalid = client.post("/api/staff/login", json={"username": username, "password": "wrong"})
@@ -1134,6 +1143,40 @@ def test_T13d_all_staff_routes_require_staff_role(tmp_path: Path) -> None:
             assert anonymous.status_code == 401, (method, path, anonymous.text)
             assert customer.status_code == 403, (method, path, customer.text)
             assert staff.status_code not in {401, 403}, (method, path, staff.text)
+
+
+def test_T13e_staff_token_does_not_grant_customer_access_or_expose_missing_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tests.test_customer_api import make_customer_app
+    api = importlib.import_module("copilot.api")
+
+    monkeypatch.setattr(api, "get_staff_credentials", lambda: None)
+    unconfigured = make_customer_app(tmp_path / "unconfigured", FakeChatModel(replies=[]))
+    with TestClient(unconfigured) as client:
+        unavailable = client.post("/api/staff/login", json={
+            "username": "staff-fixture", "password": "offline-test-only-password",
+        })
+    monkeypatch.setattr(
+        api, "get_staff_credentials",
+        lambda: ("staff-fixture", "offline-test-only-password"),
+    )
+    configured = make_customer_app(tmp_path / "configured", FakeChatModel(replies=[]))
+
+    with TestClient(configured) as client:
+        login_response = client.post("/api/staff/login", json={
+            "username": "staff-fixture", "password": "offline-test-only-password",
+        })
+        staff_headers = {"Authorization": f"Bearer {login_response.json()['token']}"}
+        customer_route = client.post("/api/chat", headers=staff_headers, json={
+            "chat_id": "staff-is-not-customer", "message": "hello",
+        })
+
+    assert unavailable.status_code == 503
+    assert unavailable.json() == {"detail": "Staff login is not configured."}
+    assert "STAFF_PASSWORD" not in unavailable.text
+    assert login_response.status_code == 200
+    assert customer_route.status_code == 403
 
 
 def test_T13b_customer_api_and_tools_have_no_staff_mutation_contract(
