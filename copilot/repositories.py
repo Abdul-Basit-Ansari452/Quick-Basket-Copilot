@@ -74,6 +74,22 @@ class TicketRepository:
             ticket = session.scalar(select(Ticket).where(Ticket.ticket_id == ticket_id))
             return ticket_record(ticket) if ticket is not None else None
 
+    def find_active_duplicate(
+        self, customer_id: str, order_id: str | None, reason: str,
+    ) -> dict[str, Any] | None:
+        """Find a T7 active match in exactly one of the approved duplicate scopes."""
+        statement = select(Ticket).where(
+            Ticket.customer_id == customer_id,
+            Ticket.status.in_(("open", "in_progress", "waiting_on_customer")),
+        )
+        if order_id is not None:
+            statement = statement.where(Ticket.order_id == order_id)
+        else:
+            statement = statement.where(Ticket.order_id.is_(None), Ticket.reason == reason)
+        with self._session_factory() as session:
+            ticket = session.scalar(statement.order_by(Ticket.created_at, Ticket.id))
+            return ticket_record(ticket) if ticket is not None else None
+
     def all(self) -> list[dict[str, Any]]:
         """Return ticket rows ordered by creation time and internal key."""
         with self._session_factory() as session:

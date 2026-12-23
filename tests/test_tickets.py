@@ -487,6 +487,27 @@ def test_T7b_no_order_deduplication_is_customer_and_reason_scoped(ticket_stack: 
     assert another_customer["ticket_id"] != first["ticket_id"]
 
 
+def test_T7a_concurrent_duplicate_insert_rereads_and_reuses_committed_ticket(
+    ticket_stack: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    desk, _, _ = ticket_stack
+    real_create = desk._tickets.create
+
+    def simulate_winning_insert(values: dict[str, Any]) -> dict[str, Any]:
+        real_create(values)
+        return real_create(values)
+
+    monkeypatch.setattr(desk._tickets, "create", simulate_winning_insert)
+    result = _create_ticket(
+        desk, order_id="QB-RACE-1", reason="asked_for_human", summary="Race request",
+    )
+
+    assert result["ok"] is True
+    assert result["existing"] is True
+    assert len(desk.open_tickets()) == 1
+    assert desk.get(result["ticket_id"])["internal_note"] == "Race request"
+
+
 def test_T8a_ineligible_or_foreign_refund_creates_no_record_or_ticket(tmp_path: Path) -> None:
     customer_agent = importlib.import_module("copilot.customer_agent")
     store = Store(data_dir=DATA, today="2026-12-21")

@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from copilot.db import get_session_factory
@@ -146,6 +146,9 @@ class TicketDesk:
             return {"ok": False, "error": "Refund details are only valid for refund review tickets."}
 
         safe_priority = _priority_at_least(priority, REASONS[reason])
+        duplicate = self._tickets.find_active_duplicate(customer_id, order_id, reason)
+        if duplicate is not None:
+            return self._reuse_ticket(duplicate, safe_summary)
         try:
             record = self._tickets.create({
                 "customer_id": customer_id,
@@ -162,6 +165,12 @@ class TicketDesk:
                 "language": language,
                 "needs_human": needs_human,
             })
+        except IntegrityError:
+            # The partial unique index is authoritative if concurrent creates race.
+            duplicate = self._tickets.find_active_duplicate(customer_id, order_id, reason)
+            if duplicate is not None:
+                return self._reuse_ticket(duplicate, safe_summary)
+            return {"ok": False, "error": "Ticket could not be saved."}
         except SQLAlchemyError:
             return {"ok": False, "error": "Ticket could not be saved."}
         return {
@@ -169,6 +178,19 @@ class TicketDesk:
             "ticket_id": record["ticket_id"],
             "status": record["status"],
             "existing": False,
+        }
+
+    def _reuse_ticket(self, record: dict[str, Any], note: str) -> dict[str, Any]:
+        """Append a note to the active match and preserve its public response."""
+        note_result = self.add_note(record["ticket_id"], note)
+        if not note_result["ok"]:
+            return {"ok": False, "error": "Existing ticket could not be updated."}
+        current = self.get(record["ticket_id"])
+        return {
+            "ok": True,
+            "ticket_id": record["ticket_id"],
+            "status": current["status"] if current is not None else record["status"],
+            "existing": True,
         }
 
     def get(self, ticket_id: str) -> dict[str, Any] | None:
