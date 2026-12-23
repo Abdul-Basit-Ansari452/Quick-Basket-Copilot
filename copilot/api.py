@@ -16,7 +16,14 @@ from pydantic import BaseModel, ConfigDict
 
 from copilot.agent import build_api_agent
 from copilot.config import get_model
-from copilot.customer_agent import load_customers
+from copilot.customer_agent import (
+    CustomerContext,
+    _create_customer_ticket,
+    build_customer_agent,
+    chat_once,
+    detect_handover,
+    load_customers,
+)
 from copilot.logs import log_event, summarize_logs
 from copilot.safety import mask_pii
 from copilot.store import Store
@@ -124,6 +131,34 @@ class CustomerLogoutResponse(BaseModel):
     ok: bool
 
 
+class CustomerChatRequest(BaseModel):
+    """One customer message addressed to a customer-scoped chat ID."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    chat_id: str
+    message: str
+
+
+class CustomerChatResponse(BaseModel):
+    """Reply and current-turn references returned to a customer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    chat_id: str
+    reply: str
+    sources: list[str]
+    ticket: dict[str, str] | None
+
+
+class CustomerTicketsResponse(BaseModel):
+    """Customer-visible ticket fields only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tickets: list[dict[str, Any]]
+
+
 def _build_resources(application: FastAPI, model: Any) -> None:
     """Build per-app agent resources around the selected model."""
     application.state.model = model
@@ -133,6 +168,16 @@ def _build_resources(application: FastAPI, model: Any) -> None:
         checkpointer=application.state.checkpointer,
         log_path=application.state.log_path,
     )
+    if application.state.desk is not None and application.state.search is not None:
+        application.state.customer_agent = build_customer_agent(
+            model,
+            application.state.store,
+            application.state.desk,
+            application.state.search,
+            application.state.customers,
+            checkpointer=application.state.customer_checkpointer,
+            log_path=application.state.log_path,
+        )
 
 
 def _mask_value(value: Any) -> Any:
@@ -153,6 +198,15 @@ def _approval_value(value: Any, key: str, default: Any = None) -> Any:
     if isinstance(value, dict):
         return value.get(key, default)
     return getattr(value, key, default)
+
+
+def _customer_id_for_token(application: FastAPI, authorization: str | None) -> str:
+    """Resolve the app-local bearer token or reject the customer request."""
+    scheme, separator, token = (authorization or "").partition(" ")
+    customer_id = application.state.customer_tokens.get(token) if separator and scheme.casefold() == "bearer" else None
+    if customer_id is None:
+        raise HTTPException(status_code=401, detail="A valid customer session is required.")
+    return customer_id
 
 
 def _pending_response(application: FastAPI, thread_id: str, result: dict[str, Any]) -> ChatResponse:
@@ -220,8 +274,10 @@ def create_app(
     application.state.store = store if store is not None else Store(data_dir=data_dir)
     application.state.log_path = Path(log_path)
     application.state.checkpointer = InMemorySaver()
+    application.state.customer_checkpointer = InMemorySaver()
     application.state.model = model
     application.state.agent = None
+    application.state.customer_agent = None
     application.state.pending_approvals = {}
     application.state.pending_approval_details = {}
     application.state.customer_tokens: dict[str, str] = {}
@@ -265,6 +321,62 @@ def create_app(
             raise HTTPException(status_code=401, detail="A valid customer session is required.")
         del application.state.customer_tokens[token]
         return CustomerLogoutResponse(ok=True)
+
+    @application.get("/api/health")
+    def customer_health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @application.post("/api/chat", response_model=CustomerChatResponse)
+    def customer_chat(
+        request: CustomerChatRequest,
+        authorization: str | None = Header(default=None),
+    ) -> CustomerChatResponse:
+        """Run an authenticated customer's turn and handle explicit handover first."""
+        customer_id = _customer_id_for_token(application, authorization)
+        if application.state.customer_agent is None:
+            raise HTTPException(status_code=503, detail="Customer support is unavailable right now.")
+        result_ticket: dict[str, str] | None = None
+        handover_reason = detect_handover(request.message)
+        if handover_reason is not None:
+            if application.state.desk is None:
+                raise HTTPException(status_code=503, detail="Customer support is unavailable right now.")
+            handover = _create_customer_ticket(
+                model=application.state.model,
+                desk=application.state.desk,
+                customer_id=customer_id,
+                reason=handover_reason,
+                summary=request.message,
+            )
+            if handover.get("ok"):
+                result_ticket = {"ticket_id": str(handover["ticket_id"]),
+                                 "status": str(handover["status"])}
+        turn = chat_once(application.state.customer_agent, customer_id, request.chat_id, request.message)
+        ticket = result_ticket or turn["ticket"]
+        reply = turn["reply"]
+        if result_ticket is not None:
+            suffix = f" Ticket {result_ticket['ticket_id']} is {result_ticket['status']}. Our team replies within 24 hours."
+            if result_ticket["ticket_id"] not in reply:
+                reply = reply.rstrip() + suffix
+        return CustomerChatResponse(
+            chat_id=request.chat_id,
+            reply=reply,
+            sources=turn["sources"],
+            ticket=ticket,
+        )
+
+    @application.get("/api/tickets", response_model=CustomerTicketsResponse)
+    def customer_tickets(authorization: str | None = Header(default=None)) -> CustomerTicketsResponse:
+        """Return only the ticket records returned for the authenticated customer."""
+        customer_id = _customer_id_for_token(application, authorization)
+        if application.state.desk is None:
+            raise HTTPException(status_code=503, detail="Customer tickets are unavailable right now.")
+        allowed = {"ticket_id", "status", "summary", "staff_reply"}
+        rows = application.state.desk.for_customer(customer_id)
+        return CustomerTicketsResponse(tickets=[
+            {key: mask_pii(str(value)) if isinstance(value, str) else value
+             for key, value in row.items() if key in allowed}
+            for row in rows
+        ])
 
     @application.post("/chat", response_model=ChatResponse)
     def chat(request: ChatRequest) -> ChatResponse:
