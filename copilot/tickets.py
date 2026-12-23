@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -11,6 +12,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from copilot.db import get_session_factory, session_scope
+from copilot.logs import log_event
 from copilot.models import Ticket
 from copilot.repositories import RefundRepository, TicketRepository
 from copilot.safety import mask_pii
@@ -40,6 +42,15 @@ HUMAN_PHRASES: tuple[str, ...] = (
     "human", "real person", "talk to someone", "talk to a person", "customer care",
     "manager", "agent se baat", "insaan se baat", "kisi se baat", "banday se baat",
 )
+log_path: str | Path = Path("logs/copilot.jsonl")
+
+
+def _write_event(destination: str | Path, event: str, **fields: Any) -> None:
+    """Write a safe event without allowing a logging outage to alter ticket state."""
+    try:
+        log_event(destination, event, **fields)
+    except Exception:
+        return
 
 
 def _contains_phrase(text: str, phrase: str) -> bool:
@@ -76,9 +87,14 @@ def _priority_at_least(candidate: str | None, minimum: str) -> str:
 class TicketDesk:
     """Create and read persistent tickets through an injected session factory."""
 
-    def __init__(self, session_factory: sessionmaker[Session] | None = None) -> None:
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session] | None = None,
+        log_path: str | Path | None = None,
+    ) -> None:
         factory = session_factory if session_factory is not None else get_session_factory()
         self._session_factory = factory
+        self._log_path = Path(globals()["log_path"] if log_path is None else log_path)
         self._tickets = TicketRepository(factory)
         self._refunds = RefundRepository(factory)
 
@@ -176,6 +192,10 @@ class TicketDesk:
             return {"ok": False, "error": "Ticket could not be saved."}
         except SQLAlchemyError:
             return {"ok": False, "error": "Ticket could not be saved."}
+        _write_event(
+            self._log_path, "ticket_created", customer_id=customer_id,
+            ticket_id=record["ticket_id"], reason=reason, priority=safe_priority,
+        )
         return {
             "ok": True,
             "ticket_id": record["ticket_id"],
@@ -189,6 +209,11 @@ class TicketDesk:
         if not note_result["ok"]:
             return {"ok": False, "error": "Existing ticket could not be updated."}
         current = self.get(record["ticket_id"])
+        if current is not None:
+            _write_event(
+                self._log_path, "ticket_updated", customer_id=record["customer_id"],
+                ticket_id=record["ticket_id"], status=current["status"],
+            )
         return {
             "ok": True,
             "ticket_id": record["ticket_id"],
@@ -237,6 +262,7 @@ class TicketDesk:
             return {"ok": False, "error": "Ticket was not found."}
         if result == "forbidden":
             return {"ok": False, "error": "Ticket status transition is not allowed."}
+        _write_event(self._log_path, "ticket_updated", ticket_id=ticket_id, status=status)
         return {"ok": True}
 
     def reply(self, ticket_id: str, text: str) -> dict[str, Any]:
@@ -254,6 +280,10 @@ class TicketDesk:
                 "ok": False,
                 "error": "Ticket cannot move to waiting_on_customer from its current status.",
             }
+        _write_event(
+            self._log_path, "ticket_updated", ticket_id=ticket_id,
+            status="waiting_on_customer",
+        )
         return {"ok": True, "status": "waiting_on_customer"}
 
 
@@ -289,6 +319,13 @@ def approve_refund_ticket(desk: TicketDesk, store: Any, ticket_id: str) -> dict[
             ticket.status = "resolved"
             ticket.updated_at = datetime.now(timezone.utc)
             result = {"ok": True, "refund_id": payment["refund_id"], "amount": payment["amount"]}
+        _write_event(
+            desk._log_path, "refund_paid", refund_id=result["refund_id"],
+            amount=result["amount"],
+        )
+        _write_event(
+            desk._log_path, "ticket_updated", ticket_id=ticket_id, status="resolved",
+        )
         return result
     except IntegrityError:
         return {"ok": False, "error": "Item line was already refunded."}
@@ -314,6 +351,9 @@ def reject_refund_ticket(desk: TicketDesk, ticket_id: str, reason: str) -> dict[
             ticket.staff_reply = mask_pii(reason.strip())
             ticket.status = "resolved"
             ticket.updated_at = datetime.now(timezone.utc)
+        _write_event(
+            desk._log_path, "ticket_updated", ticket_id=ticket_id, status="resolved",
+        )
         return {"ok": True}
     except SQLAlchemyError:
         return {"ok": False, "error": "Refund rejection could not be processed."}

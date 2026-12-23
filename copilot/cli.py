@@ -13,7 +13,7 @@ from langgraph.types import Command
 
 from copilot import config
 from copilot.agent import build_agent
-from copilot.logs import _private, summarize_logs
+from copilot.logs import _private, log_event, summarize_logs
 from copilot.safety import mask_pii
 from copilot.store import Store
 from copilot.tickets import TicketDesk, approve_refund_ticket, reject_refund_ticket
@@ -151,10 +151,16 @@ def _staff_command(arguments: Sequence[str]) -> None:
         result = desk.set_status(args.ticket_id, args.status)
     elif args.action == "approve":
         result = approve_refund_ticket(desk, Store(), args.ticket_id)
+        decision = "approve"
     else:
         result = reject_refund_ticket(desk, args.ticket_id, args.reason)
+        decision = "reject"
 
     if result.get("ok"):
+        if args.action in {"approve", "reject"}:
+            log_event(
+                desk._log_path, "approval", tool="issue_refund", decision=decision,
+            )
         print(mask_pii(json.dumps(result, ensure_ascii=False, default=str)))
     else:
         print(mask_pii(str(result.get("error", "Staff action could not be completed."))))

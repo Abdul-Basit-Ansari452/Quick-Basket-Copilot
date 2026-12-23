@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 6 — Tickets and Refunds
 
 - Feature: Phase 2 Feature 6 — Tickets, handover and staff desk
-- Status: Implementation in progress; tasks 1–12 are complete, initial ORM schema/revision and core repositories are present, and no migration has been applied to Neon
+- Status: Implementation in progress; tasks 1–13 are complete, initial ORM schema/revision and core repositories are present, and no migration has been applied to Neon
 - Sources: `CLIENT-BRIEF-PHASE-2.md` T1–T13, `TECH-REQUIREMENTS-PHASE-2.md` sections 2–6, `specs/phase2-setup/`, and `specs/05-customer-assistant/`
 
 > The original Phase 2 client and technical documents remain unchanged. PostgreSQL/Neon and SQLAlchemy replace their SQLite persistence examples under the approved project stack.
@@ -168,7 +168,7 @@ Plan at least 20 deterministic named tests, one or more for each acceptance crit
 | T11-a | `test_T11a_staff_queue_orders_active_tickets_by_urgency_then_age` |
 | T11-b | `test_T11b_staff_detail_reply_and_status_commands_follow_t3` |
 | T11-c | `test_T11c_staff_refund_commands_use_approval_and_rejection_workflows` |
-| T12-a | `test_T12a_ticket_refund_and_escalation_logs_keep_safe_contract`, `test_T12b_staff_status_change_writes_ticket_updated_event`, `test_T12c_refund_trace_payload_redacts_personal_data_and_internal_note` |
+| T12-a | `test_T12a_ticket_refund_and_escalation_logs_keep_safe_contract`, `test_T12b_staff_status_change_writes_ticket_updated_event`, `test_T12c_refund_trace_payload_redacts_personal_data_and_internal_note`, `test_T12d_staff_refund_decision_logs_redact_rejection_pii` |
 | T13-a | `test_T13a_customer_or_anonymous_request_cannot_approve_or_change_status` |
 | T13-b | `test_T13b_customer_api_and_tools_have_no_staff_mutation_contract` |
 | T13-c | `test_T13c_staff_login_issues_staff_role_token_without_exposing_credentials` |

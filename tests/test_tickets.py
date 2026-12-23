@@ -53,7 +53,7 @@ class _MissingFeature6Stack:
 
 
 @pytest.fixture
-def ticket_stack() -> tuple[Any, Any, Any]:
+def ticket_stack(tmp_path: Path) -> tuple[Any, Any, Any]:
     """Build a disposable SQLAlchemy SQLite test double; production remains PostgreSQL."""
     try:
         db = importlib.import_module("copilot.db")
@@ -69,7 +69,7 @@ def ticket_stack() -> tuple[Any, Any, Any]:
     engine = create_engine("sqlite+pysqlite:///:memory:")
     db.Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
-    desk = tickets.TicketDesk(session_factory=factory)
+    desk = tickets.TicketDesk(session_factory=factory, log_path=tmp_path / "tickets.jsonl")
     return desk, tickets, engine
 
 
@@ -144,7 +144,7 @@ def test_T1c_database_unit_of_work_rolls_back_after_exception() -> None:
     os.environ.get("RUN_LOCAL_POSTGRES_TESTS") != "1",
     reason="opt in only with a disposable loopback PostgreSQL TEST_DATABASE_URL",
 )
-def test_T1b_local_postgres_migration_persists_records_across_sessions() -> None:
+def test_T1b_local_postgres_migration_persists_records_across_sessions(tmp_path: Path) -> None:
     database_url = os.environ.get("TEST_DATABASE_URL", "")
     parsed = urlsplit(database_url)
     assert parsed.scheme == "postgresql+psycopg", "Use a local PostgreSQL URL; never use Neon."
@@ -163,10 +163,10 @@ def test_T1b_local_postgres_migration_persists_records_across_sessions() -> None
     command.upgrade(alembic, "head")
     engine = create_engine(database_url, pool_pre_ping=True)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
-    first = tickets.TicketDesk(session_factory=factory)
+    first = tickets.TicketDesk(session_factory=factory, log_path=tmp_path / "tickets.jsonl")
     created = _create_ticket(first, summary="Local persistence check")
     assert created["ok"]
-    second = tickets.TicketDesk(session_factory=factory)
+    second = tickets.TicketDesk(session_factory=factory, log_path=tmp_path / "tickets.jsonl")
     assert second.get(created["ticket_id"])["summary"] == "Local persistence check"
     refund = models.Refund(
         refund_id="RF-0001",
@@ -782,7 +782,10 @@ def test_T6a_staff_ticket_response_includes_persisted_triage_fields(
         poolclass=StaticPool,
     )
     db.Base.metadata.create_all(engine)
-    desk = tickets.TicketDesk(session_factory=sessionmaker(bind=engine, expire_on_commit=False))
+    desk = tickets.TicketDesk(
+        session_factory=sessionmaker(bind=engine, expire_on_commit=False),
+        log_path=tmp_path / "customer-api.jsonl",
+    )
     created = _create_ticket(
         desk, order_id="QB-1001", summary="Triage detail", language="roman_urdu",
         needs_human=True,
@@ -891,6 +894,22 @@ def test_T11c_staff_refund_commands_use_approval_and_rejection_workflows(
 
 def test_T12a_ticket_refund_and_escalation_logs_keep_safe_contract(tmp_path: Path) -> None:
     from tests.test_customer_api import login, make_customer_app
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    db = _feature6_module("copilot.db")
+    tickets = _feature6_module("copilot.tickets")
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    db.Base.metadata.create_all(engine)
+    desk = tickets.TicketDesk(
+        session_factory=sessionmaker(bind=engine, expire_on_commit=False),
+        log_path=tmp_path / "customer-api.jsonl",
+    )
 
     model = FakeChatModel(replies=[
         AIMessage(content="I sent this to our team."),
@@ -904,10 +923,10 @@ def test_T12a_ticket_refund_and_escalation_logs_keep_safe_contract(tmp_path: Pat
     from copilot.triage import TicketTriage
 
     model.structured_replies = [TicketTriage(
-        category="refund", priority="high", language="english", order_id="QB-1001",
+        category="refund", priority="normal", language="english", order_id="QB-1001",
         summary="Refund review", needs_human=True,
     )]
-    with TestClient(make_customer_app(tmp_path, model, desk=FakeDesk())) as client:
+    with TestClient(make_customer_app(tmp_path, model, desk=desk)) as client:
         token = login(client)
         headers = {"Authorization": f"Bearer {token}"}
         client.post("/api/chat", headers=headers, json={
@@ -932,6 +951,7 @@ def test_T12a_ticket_refund_and_escalation_logs_keep_safe_contract(tmp_path: Pat
     assert refund_tickets and refund_tickets[0]["amount"] == 2350
     assert all(event.get("customer_id") == "C-101" for event in escalated + created + paid + refund_tickets)
     assert "0300-1234567" not in json.dumps(events)
+    engine.dispose()
 
 
 def test_T12b_staff_status_change_writes_ticket_updated_event(
@@ -976,6 +996,34 @@ def test_T12c_refund_trace_payload_redacts_personal_data_and_internal_note() -> 
     assert '"ticket_id"' not in payload
 
 
+def test_T12d_staff_refund_decision_logs_redact_rejection_pii(
+    ticket_stack: tuple[Any, Any, Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    desk, _, _ = ticket_stack
+    created = _create_ticket(
+        desk, order_id="QB-1001", reason="refund_review", summary="Refund review",
+        category="refund", priority="high",
+        refund={"sku": "G-201", "amount": 2350, "refund_reason": "damaged"},
+    )
+    cli = importlib.import_module("copilot.cli")
+    monkeypatch.setattr(cli, "TicketDesk", lambda *args, **kwargs: desk, raising=False)
+
+    cli.main(["staff", "reject", created["ticket_id"], "Call 0300-1234567 about this item"])
+
+    records = [
+        json.loads(line) for line in desk._log_path.read_text(encoding="utf-8").splitlines()
+    ]
+    decisions = [record for record in records if record["event"] == "approval"]
+    updates = [record for record in records if record["event"] == "ticket_updated"]
+    assert len(decisions) == 1
+    assert decisions[0]["level"] == "INFO"
+    assert decisions[0]["tool"] == "issue_refund"
+    assert decisions[0]["decision"] == "reject"
+    assert updates[-1]["status"] == "resolved"
+    assert "0300-1234567" not in json.dumps(records)
+    assert "0300-1234567" not in desk.get(created["ticket_id"])["staff_reply"]
+
+
 def ticket_stack_for_log(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[Any, Any, Any]:
     """Create an isolated schema while directing any runtime logs to tmp_path."""
     db = _feature6_module("copilot.db")
@@ -986,8 +1034,8 @@ def ticket_stack_for_log(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tup
 
     engine = create_engine("sqlite+pysqlite:///:memory:")
     db.Base.metadata.create_all(engine)
-    desk = tickets.TicketDesk(session_factory=sessionmaker(bind=engine, expire_on_commit=False))
     monkeypatch.setattr(tickets, "log_path", tmp_path / "ticket-events.jsonl", raising=False)
+    desk = tickets.TicketDesk(session_factory=sessionmaker(bind=engine, expire_on_commit=False))
     return desk, tickets, engine
 
 

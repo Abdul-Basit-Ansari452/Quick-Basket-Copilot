@@ -153,13 +153,7 @@ class _CustomerToolFailureMiddleware(AgentMiddleware):
         except (TypeError, json.JSONDecodeError):
             payload = {}
         if isinstance(payload, dict):
-            if name == "create_ticket" and payload.get("ok") and payload.get("ticket_id"):
-                log_event(
-                    self.log_path, "ticket_created", customer_id=customer_id,
-                    ticket_id=payload["ticket_id"], reason=request.tool_call.get("args", {}).get("reason", ""),
-                    priority=payload.get("priority", "normal"),
-                )
-            elif name == "request_refund" and payload.get("result") == "paid":
+            if name == "request_refund" and payload.get("result") == "paid":
                 log_event(
                     self.log_path, "refund_paid", customer_id=customer_id,
                     refund_id=payload.get("refund_id", ""), amount=payload.get("amount", 0),

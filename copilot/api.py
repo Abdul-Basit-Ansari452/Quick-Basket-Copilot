@@ -190,7 +190,7 @@ def _build_default_customer_services(application: FastAPI) -> None:
     from copilot.tickets import TicketDesk
 
     settings = get_phase2_settings()
-    application.state.desk = application.state.desk or TicketDesk()
+    application.state.desk = application.state.desk or TicketDesk(log_path=application.state.log_path)
     if application.state.search is None:
         application.state.search = HelpSearch(
             get_vector_client(),
@@ -422,11 +422,6 @@ def create_app(
                 log_event(
                     application.state.log_path, "escalated", customer_id=customer_id,
                     reason=handover_reason, ticket_id=result_ticket["ticket_id"],
-                )
-                log_event(
-                    application.state.log_path, "ticket_created", customer_id=customer_id,
-                    ticket_id=result_ticket["ticket_id"], reason=handover_reason,
-                    priority="urgent" if handover_reason == "safety" else "high" if handover_reason == "legal" else "normal",
                 )
         log_event(
             application.state.log_path, "message_in", customer_id=customer_id,
