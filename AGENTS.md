@@ -57,3 +57,12 @@ QuickBasket is a Karachi grocery and home store. Its support staff use this copi
 - Use exactly the file names, function names, inputs, outputs, tool names and log format in TECH-REQUIREMENTS.md, sections 4 to 6. The lead's hidden tests use them.
 - Never create a model inside the copilot files except config.py. Use the one passed in.
 - No global variables that hold data.
+
+## 14. Phase 2 scope and technology
+- Phase 2 adds Features 4 to 8 in the order in `CLIENT-BRIEF-PHASE-2.md`: knowledge base, customer agent/backend, ticket desk, customer web chat, then guardrails/evaluations. Keep all Phase 1 features available and preserve Phase 1 public contracts and business rules.
+- The approved Phase 2 stack is OpenAI `gpt-4o-mini`, OpenAI `text-embedding-3-small` with 1536 dimensions, Pinecone, Neon PostgreSQL, SQLAlchemy 2.x, Alembic, Psycopg 3, LangChain 1.x, FastAPI/Pydantic, and the existing Next.js/TypeScript/Tailwind/shadcn frontend.
+- The explicit approved stack above supersedes conflicting provider/vector/database examples in `TECH-REQUIREMENTS-PHASE-2.md`: use Pinecone instead of Qdrant, OpenAI embeddings instead of Gemini embeddings, and Neon PostgreSQL instead of SQLite. Keep the client documents unchanged and document any contract adaptation in the relevant feature spec before implementation.
+- Keep Phase 2 configuration and model/client construction in `copilot/config.py`. Read credentials and service configuration from environment variables; `.env` remains ignored and `.env.example` contains empty secret placeholders only. Never expose service credentials to frontend code, logs, traces, errors, or test output.
+- Automated tests must use fake models, mocked service constructors, in-memory/local fakes, and blocked outbound network access. Tests must not call OpenAI, Pinecone, Neon, or LangSmith.
+- Preserve the supplied `data/help/`, `data/customers.json`, and Phase 2 evaluation inputs. Do not edit their contents to make tests or evaluations pass.
+- Do not implement Phase 2 bonus items until Features 4 to 8 are complete and reviewed. Do not add backend/frontend authorization or other behavior outside the applicable approved feature specs.
