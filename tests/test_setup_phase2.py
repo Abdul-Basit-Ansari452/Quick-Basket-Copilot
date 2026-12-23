@@ -122,6 +122,8 @@ def test_SET4_phase2_runtime_settings_are_read_and_validated(
     assert settings["min_score"] == 0.6
     assert settings["frontend_origin"] == "http://localhost:3000"
     assert settings["max_messages_per_10_min"] == 20
+    assert "PINECONE_API_KEY" not in settings
+    assert "DATABASE_URL" not in settings
 
 
 @pytest.mark.parametrize(
@@ -280,7 +282,11 @@ def test_SET4_neon_database_configuration_uses_injected_url_without_connecting(
 
 @pytest.mark.parametrize(
     ("database_url", "message"),
-    [("", "DATABASE_URL"), ("sqlite:///local.db", "postgresql")],
+    [
+        ("", "DATABASE_URL"),
+        ("sqlite:///local.db", "postgresql"),
+        ("postgresql+psycopg://", "DATABASE_URL"),
+    ],
 )
 def test_SET4_missing_or_invalid_neon_database_url_fails_clearly(
     monkeypatch: pytest.MonkeyPatch,

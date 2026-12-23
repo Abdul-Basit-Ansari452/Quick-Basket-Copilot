@@ -32,9 +32,18 @@ The later feature specs must use Pinecone APIs and its namespace/index configura
 | `uv.lock` | Regenerate through uv after manifest approval | Lock the exact resolved graph consistently with `pyproject.toml`; do not edit lock data by hand. |
 | `.env.example` | Review/update | Keep OpenAI chat/embedding, Pinecone, Neon, frontend, rate-limit, and existing tracing settings; all credential values empty/placeholders only. |
 | `.gitignore` | Review/update | Ignore `.env`, database/local vector artifacts, logs, caches, and frontend generated output while allowing `.env.example`. |
-| `copilot/config.py` | Later setup implementation only | Add environment readers and injectable constructors in the existing config module; never create models elsewhere. No implementation in this planning task. |
-| `tests/test_setup_phase2.py` | Later setup implementation only | Offline setup tests listed below. No tests are written in this planning task. |
+| `copilot/config.py` | Changed by setup task 6 | Add environment readers and injectable constructors in the existing config module; never create models elsewhere. |
+| `tests/test_setup_phase2.py` | RED tests committed; updated by setup task 6 | Offline setup tests listed below; fake factories keep service constructors offline. |
 | `specs/phase2-setup/{spec,plan,tasks}.md` | Created now | SDD artifacts for setup only. |
+
+### Configuration interfaces established by setup
+
+| Function | Contract | Secret handling |
+|---|---|---|
+| `get_embeddings()` | Creates `OpenAIEmbeddings` for `text-embedding-3-small` with 1536 dimensions after validating the OpenAI key and embedding settings. Construction does not issue an embedding request. | API key is read by the SDK from the process environment and is never included in returned settings or validation messages. |
+| `get_vector_client()` | Creates the installed Pinecone SDK `Pinecone(api_key=...)` client after validating the key, index name, and namespace. It does not select/index or make a request during construction. | Key is passed only to the SDK constructor; validation messages never include it. |
+| `get_database_engine()` | Validates a `postgresql+psycopg://` database URL and returns a lazy SQLAlchemy engine. It does not connect. | URL is not included in errors or returned by `get_phase2_settings()`. |
+| `get_phase2_settings()` | Returns validated non-secret embedding, Pinecone index/namespace, score cutoff, frontend origin, and message-limit values. | Deliberately excludes API keys and `DATABASE_URL`. |
 
 ## 4. Planned settings
 
