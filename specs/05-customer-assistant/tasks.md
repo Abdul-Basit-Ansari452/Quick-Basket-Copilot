@@ -2,7 +2,7 @@
 
 - Spec: `specs/05-customer-assistant/spec.md`
 - Plan: `specs/05-customer-assistant/plan.md`
-- Status: Planning only; application code and tests have not started
+- Status: Implemented; all listed tasks completed and `uv run pytest --basetemp=.pytest-phase5-full -q --tb=short` passed (288 passed). Feature 6 TicketDesk is still an injected runtime dependency.
 
 > Complete sequentially. Add a criterion test before its implementation. Run `uv run pytest` after each task, verify the criterion, update this list, and commit that task separately. Use fake models and mocked Store/search/desk/config; never call external services. Preserve Phase 1 tests and contracts.
 
