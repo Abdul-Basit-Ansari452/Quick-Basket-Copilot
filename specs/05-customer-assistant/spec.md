@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 5 — Customer Assistant and Backend
 
 - Feature: 05 Customer Assistant and Backend
-- Status: Draft; SDD only
+- Status: Implemented; offline test suite passes. Runtime TicketDesk composition remains an injected Feature 6 dependency.
 
 > This feature adds authenticated customer-facing routes and a separate LangChain agent. It preserves the Phase 1 staff copilot and leaves ticket persistence/lifecycle implementation to Feature 6.
 

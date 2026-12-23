@@ -1,7 +1,7 @@
 ﻿# Plan: Phase 2 Feature 5 â€” Customer Assistant and Backend
 
 - Spec: `specs/05-customer-assistant/spec.md`
-- Status: Planning only
+- Status: Implemented and verified offline; Feature 6 desk remains injected.
 
 ## 1. Approach
 

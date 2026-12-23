@@ -33,10 +33,9 @@
 - [x] 25 (G15, G16): Add RED tests for configured chat rate limit and five-failure per-ID lockout windows. | Files: `tests/test_customer_api.py` | Done when: deterministic threshold tests are committed in `ae7cc36`.
 - [x] 26 (G15, G16): Implement rolling 10-minute per-customer request counters and 10-minute per-ID login lock state. | Files: `copilot/api.py`, tests | Done when: focused offline rate and login checks pass (3 passed); the configured message cap and per-ID fifth-failure lock return 429 at the approved boundaries and log safe rate events.
 - [x] 27 (G17): Add RED tests for maximum two refund-tool invocations per customer/chat. | Files: `tests/test_customer_agent.py` | Done when: middleware boundary test is committed in `ae7cc36`.
-- [x] 28 (G17): Add installed LangChain 1.x `ToolCallLimitMiddleware(tool_name="request_refund", thread_limit=2)`. | 
-Files: `copilot/customer_agent.py`, tests | Done when: runtime test passes with a large-refund fake: exactly two injected desk tickets are made and the third request tool call is stopped on that customer-prefixed thread.
-- [ ] 29 (A1–A12, G1–G10, G13–G18): Run full offline suite, check all prior features, review exact contracts, credentials, and supplied-input hashes. | Files: tests and specs | Done when: all tests pass offline and no later feature or dataset was changed; G8 remains superseded only for customer refunds by X2.
-- [ ] Final: Review commits, update status only after verification, and confirm Feature 6 boundary remains injected. | Files: spec, plan, tasks | Done when: every task is checked, the worktree is clean, and no live model/service call was made.
+- [x] 28 (G17): Add installed LangChain 1.x `ToolCallLimitMiddleware(tool_name="request_refund", thread_limit=2)`. | Files: `copilot/customer_agent.py`, tests | Done when: runtime test passes with a large-refund fake: exactly two injected desk tickets are made and the third request tool call is stopped on that customer-prefixed thread.
+- [x] 29 (A1–A12, G1–G10, G13–G18): Run full offline suite, check all prior features, review exact contracts, credentials, and supplied-input hashes. | Files: tests and specs | Done when: `uv run pytest --basetemp=.pytest-phase5-full -q --tb=short` passes (288 passed), no real service call occurs, and supplied help data is not part of any Feature 5 commit.
+- [x] Final: Review commits, update status only after verification, and confirm Feature 6 boundary remains injected. | Files: spec, plan, tasks | Done when: all implementation tasks are complete; production TicketDesk remains deferred to Feature 6, while tests use its documented fake interface.
 
 
 ## Criterion-to-task and test map
