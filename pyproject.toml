@@ -8,6 +8,7 @@ dependencies = [
     "langchain>=1.7,<2",
     "langchain-openai>=1.8.11",
     "langchain-pinecone>=0.3.0",
+    "langchain-text-splitters>=1.0.0,<2",
     "langgraph>=1.3.5",
     "pinecone>=8.1.2",
     "psycopg[binary]>=3.3.10",
