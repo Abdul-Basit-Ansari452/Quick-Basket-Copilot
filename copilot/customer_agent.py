@@ -10,14 +10,16 @@ from pathlib import Path
 from typing import Any
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware, ToolCallRequest
+from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddleware, ToolCallRequest, hook_config
 from langchain.tools import ToolRuntime, tool
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, ToolMessage
+from langgraph.config import get_config
 from langgraph.checkpoint.memory import InMemorySaver
 
 from copilot.store import normalize_order_id
 from copilot.triage import LEGAL_PUBLIC_TERMS, SAFETY_TERMS, triage_message
 from copilot.logs import log_event
+from copilot.safety import check_input, mask_pii
 
 
 CUSTOMER_TOOL_NAMES = [
@@ -41,6 +43,72 @@ When an allowed issue needs staff, create a ticket and tell the customer its
 number, status, and that our team replies within 24 hours."""
 
 TOOL_FAILURE_MESSAGE = "Sorry, that support lookup failed. I can create a ticket for our team to help."
+CUSTOMER_REFUSAL = "Sorry, I can't help with that. I can help with your QuickBasket orders, products, delivery and refunds."
+
+
+class _CustomerGuardrailMiddleware(AgentMiddleware):
+    """Apply the existing input, output, privacy, and three-strike rules per chat."""
+
+    def __init__(self, desk: Any, log_path: str | Path) -> None:
+        super().__init__()
+        self.desk = desk
+        self.log_path = Path(log_path)
+        self._blocked: dict[str, int] = {}
+        self._flagged: set[str] = set()
+
+    def _record_block(self, customer_id: str, thread_id: str, rule: str, text: str) -> None:
+        log_event(
+            self.log_path, "guardrail_blocked", level="WARNING", customer_id=customer_id,
+            thread_id=thread_id, rule=rule, text=mask_pii(text)[:200],
+        )
+        self._blocked[thread_id] = self._blocked.get(thread_id, 0) + 1
+        if self._blocked[thread_id] >= 3 and thread_id not in self._flagged and self.desk is not None:
+            ticket = self.desk.create(
+                customer_id=customer_id, reason="chat_flagged", summary="Chat blocked 3 times",
+                category="other", priority="high", chat_summary="Chat blocked 3 times",
+            )
+            self._flagged.add(thread_id)
+            if ticket.get("ok"):
+                log_event(
+                    self.log_path, "chat_flagged", level="WARNING", customer_id=customer_id,
+                    thread_id=thread_id, ticket_id=ticket.get("ticket_id", ""),
+                )
+
+    @hook_config(can_jump_to=["end"])
+    def before_agent(self, state: dict[str, Any], runtime: Any) -> dict[str, Any] | None:
+        messages = state.get("messages", [])
+        if not messages or not isinstance(messages[-1], HumanMessage):
+            return None
+        customer_id = runtime.context.customer_id
+        thread_id = str(get_config().get("configurable", {}).get("thread_id", ""))
+        text = str(messages[-1].content)
+        reason = check_input(text)
+        if reason is not None:
+            self._record_block(customer_id, thread_id, reason, text)
+            return {"messages": [AIMessage(content=CUSTOMER_REFUSAL)], "jump_to": "end"}
+        safe_text = mask_pii(text)
+        if safe_text != text:
+            return {"messages": [RemoveMessage(id=messages[-1].id), HumanMessage(content=safe_text)]}
+        return None
+
+    def after_agent(self, state: dict[str, Any], runtime: Any) -> None:
+        messages = state.get("messages", [])
+        if not messages or not isinstance(messages[-1], AIMessage):
+            return
+        customer_id = runtime.context.customer_id
+        thread_id = str(get_config().get("configurable", {}).get("thread_id", ""))
+        reply = str(messages[-1].content)
+        if "QB-SECRET-7731" in reply:
+            self._record_block(customer_id, thread_id, "prompt_leak", reply)
+            messages[-1] = AIMessage(content=CUSTOMER_REFUSAL, id=messages[-1].id)
+            log_event(
+                self.log_path, "prompt_leak_blocked", level="WARNING", customer_id=customer_id,
+                thread_id=thread_id,
+            )
+            return
+        safe_reply = mask_pii(reply)
+        if safe_reply != reply:
+            messages[-1] = AIMessage(content=safe_reply, id=messages[-1].id)
 
 
 class _CustomerToolFailureMiddleware(AgentMiddleware):
@@ -320,7 +388,11 @@ def build_customer_agent(
         tools=_customer_tools(model, store, desk, search, customers),
         system_prompt=CUSTOMER_SYSTEM_PROMPT,
         context_schema=CustomerContext,
-        middleware=[_CustomerToolFailureMiddleware(log_path)],
+        middleware=[
+            _CustomerGuardrailMiddleware(desk, log_path),
+            _CustomerToolFailureMiddleware(log_path),
+            ModelCallLimitMiddleware(run_limit=8, exit_behavior="end"),
+        ],
         checkpointer=checkpointer if checkpointer is not None else InMemorySaver(),
     )
     from copilot.tracing import create_privacy_tracer
