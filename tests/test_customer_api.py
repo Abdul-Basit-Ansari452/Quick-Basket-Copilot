@@ -122,6 +122,20 @@ def test_A8b_invalid_customer_request_is_rejected_before_agent_call(tmp_path: Pa
     assert model.received_messages == []
 
 
+def test_A8c_customer_ticket_route_returns_only_authenticated_customer_projection(
+    tmp_path: Path,
+) -> None:
+    desk = FakeDesk()
+    with TestClient(make_customer_app(tmp_path, desk=desk)) as client:
+        token = login(client)
+        response = client.get("/api/tickets", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert response.json() == {"tickets": [{
+        "ticket_id": "T-0001", "status": "open", "summary": "Help", "staff_reply": None,
+    }]}
+    assert desk.customer_calls == ["C-101"]
+
+
 def test_A9a_chat_response_contains_current_sources_and_ticket_projection(tmp_path: Path) -> None:
     model = FakeChatModel(replies=[AIMessage(content="I found the answer.")])
     with TestClient(make_customer_app(tmp_path, model)) as client:

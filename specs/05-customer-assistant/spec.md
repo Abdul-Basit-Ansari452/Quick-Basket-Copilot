@@ -154,6 +154,7 @@ Keep existing staff routes (`/chat`, `/approve`, `/approvals`, `/tickets`, `/ref
 | A6-b | `test_A6b_customer_and_chat_threads_are_isolated` |
 | A8-a | `test_A8a_customer_api_exposes_only_documented_routes_and_schemas` |
 | A8-b | `test_A8b_invalid_customer_request_is_rejected_before_agent_call` |
+| A8-a/A10-a/T10 | `test_A8c_customer_ticket_route_returns_only_authenticated_customer_projection` |
 | A9-a | `test_A9a_chat_response_contains_current_sources_and_ticket_projection` |
 | A10-a | `test_A10a_customer_routes_require_bearer_token` |
 | A10-b | `test_A10b_cors_allows_only_configured_frontend_origins` |
