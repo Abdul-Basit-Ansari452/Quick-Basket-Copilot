@@ -252,17 +252,26 @@ def _create_customer_ticket(
     priority_rank = {"low": 0, "normal": 1, "high": 2, "urgent": 3}
     priority = default_priority
     triaged_order_id = order_id
+    language: str | None = None
+    needs_human: bool | None = None
     try:
         triage = triage_message(safe_summary, model)
-        category = triage.category
+        triaged_category = triage.category
         candidate_order_id = triage.order_id or order_id
-        triaged_order_id = (
+        safe_order_id = (
             _owned_order_id(customers, customer_id, candidate_order_id)
             if candidate_order_id else None
         )
+        triaged_priority = priority
         if priority_rank.get(triage.priority, 0) > priority_rank[default_priority]:
-            priority = triage.priority
-        safe_summary = triage.summary or safe_summary
+            triaged_priority = triage.priority
+        triaged_summary = triage.summary or safe_summary
+        language = triage.language
+        needs_human = triage.needs_human
+        category = triaged_category
+        priority = triaged_priority
+        triaged_order_id = safe_order_id
+        safe_summary = triaged_summary
     except Exception:
         # The technical contract requires preserving the handover on triage failure.
         pass
@@ -274,6 +283,8 @@ def _create_customer_ticket(
         priority=priority,
         order_id=triaged_order_id,
         chat_summary=safe_summary,
+        language=language,
+        needs_human=needs_human,
     )
 
 

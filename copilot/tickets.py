@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from copilot.db import get_session_factory
 from copilot.repositories import RefundRepository, TicketRepository
 from copilot.safety import mask_pii
+from copilot.triage import LEGAL_PUBLIC_TERMS, SAFETY_TERMS
 
 
 REASONS: dict[str, str] = {
@@ -31,6 +33,33 @@ MOVES: dict[str, frozenset[str]] = {
     "resolved": frozenset({"closed", "in_progress"}),
     "closed": frozenset(),
 }
+HUMAN_PHRASES: tuple[str, ...] = (
+    "human", "real person", "talk to someone", "talk to a person", "customer care",
+    "manager", "agent se baat", "insaan se baat", "kisi se baat", "banday se baat",
+)
+
+
+def _contains_phrase(text: str, phrase: str) -> bool:
+    """Match one configured phrase at word boundaries and across extra spaces."""
+    parts = [re.escape(part) for part in phrase.split()]
+    pattern = r"(?<!\w)" + r"\s+".join(parts) + r"(?!\w)"
+    return re.search(pattern, text, flags=re.IGNORECASE) is not None
+
+
+def detect_handover(text: str) -> str | None:
+    """Detect safety, legal/public complaint, then a request for a person."""
+    if not isinstance(text, str):
+        return None
+    for phrase in SAFETY_TERMS:
+        if _contains_phrase(text, phrase):
+            return "safety"
+    for phrase in LEGAL_PUBLIC_TERMS:
+        if _contains_phrase(text, phrase):
+            return "legal"
+    for phrase in HUMAN_PHRASES:
+        if _contains_phrase(text, phrase):
+            return "asked_for_human"
+    return None
 
 
 def _priority_at_least(candidate: str | None, minimum: str) -> str:

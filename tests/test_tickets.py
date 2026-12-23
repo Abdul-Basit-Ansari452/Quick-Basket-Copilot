@@ -371,9 +371,15 @@ def test_T4a_ticket_reason_floor_and_higher_triage_priority_are_kept(
         "tool_error": "normal",
     }
     triage_results = [
-        SimpleNamespace(category="other", priority="low", order_id=None, summary=reason)
+        SimpleNamespace(
+            category="other", priority="low", language="english", order_id=None,
+            summary=reason, needs_human=False,
+        )
         for reason in minimums
-    ] + [SimpleNamespace(category="complaint", priority="urgent", order_id=None, summary="Urgent issue")]
+    ] + [SimpleNamespace(
+        category="complaint", priority="urgent", language="english", order_id=None,
+        summary="Urgent issue", needs_human=True,
+    )]
     monkeypatch.setattr(customer_agent, "triage_message", lambda text, model: triage_results.pop(0))
 
     for reason in minimums:
@@ -401,6 +407,8 @@ def test_T5a_handover_phrases_ignore_case_and_extra_whitespace() -> None:
         with_extra_spaces = phrase.replace(" ", "   ").upper()
         assert tickets.detect_handover(f"  Please   {with_extra_spaces}   ") == "asked_for_human"
     assert tickets.detect_handover("Please help with my order") is None
+    assert tickets.detect_handover("I smell smoke and need a manager") == "safety"
+    assert tickets.detect_handover("I will contact a lawyer and customer care") == "legal"
 
 
 def test_T6a_customer_ticket_creation_uses_r19_r23_triage_contract(
