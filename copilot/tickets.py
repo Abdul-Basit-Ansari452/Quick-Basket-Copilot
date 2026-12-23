@@ -24,6 +24,13 @@ REASONS: dict[str, str] = {
 STATUSES: tuple[str, ...] = (
     "open", "in_progress", "waiting_on_customer", "resolved", "closed",
 )
+MOVES: dict[str, frozenset[str]] = {
+    "open": frozenset({"in_progress", "waiting_on_customer", "resolved"}),
+    "in_progress": frozenset({"waiting_on_customer", "resolved"}),
+    "waiting_on_customer": frozenset({"in_progress", "resolved"}),
+    "resolved": frozenset({"closed", "in_progress"}),
+    "closed": frozenset(),
+}
 
 
 def _priority_at_least(candidate: str | None, minimum: str) -> str:
@@ -162,4 +169,18 @@ class TicketDesk:
                 return {"ok": False, "error": "Ticket was not found."}
         except SQLAlchemyError:
             return {"ok": False, "error": "Ticket note could not be saved."}
+        return {"ok": True}
+
+    def set_status(self, ticket_id: str, status: str) -> dict[str, Any]:
+        """Apply one T3 transition without partially changing forbidden requests."""
+        if status not in STATUSES:
+            return {"ok": False, "error": "Ticket status is not allowed."}
+        try:
+            result = self._tickets.set_status(ticket_id, status, MOVES)
+        except SQLAlchemyError:
+            return {"ok": False, "error": "Ticket status could not be updated."}
+        if result == "missing":
+            return {"ok": False, "error": "Ticket was not found."}
+        if result == "forbidden":
+            return {"ok": False, "error": "Ticket status transition is not allowed."}
         return {"ok": True}

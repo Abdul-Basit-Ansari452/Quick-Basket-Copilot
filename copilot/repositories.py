@@ -127,6 +127,23 @@ class TicketRepository:
             ticket.updated_at = datetime.now(timezone.utc)
             return True
 
+    def set_status(
+        self,
+        ticket_id: str,
+        status: str,
+        allowed_moves: dict[str, frozenset[str]],
+    ) -> str:
+        """Atomically transition a ticket, returning missing/forbidden/success."""
+        with session_scope(self._session_factory) as session:
+            ticket = session.scalar(select(Ticket).where(Ticket.ticket_id == ticket_id))
+            if ticket is None:
+                return "missing"
+            if status not in allowed_moves.get(ticket.status, frozenset()):
+                return "forbidden"
+            ticket.status = status
+            ticket.updated_at = datetime.now(timezone.utc)
+            return "updated"
+
 
 class RefundRepository:
     """Queries and inserts for completed refund payments."""

@@ -288,7 +288,10 @@ def test_T2c_refund_ticket_relationship_and_duplicate_line_constraints_are_defin
 
 
 def test_T3a_every_allowed_status_transition_succeeds(ticket_stack: tuple[Any, Any, Any]) -> None:
-    desk, tickets, _ = ticket_stack
+    desk, tickets, engine = ticket_stack
+    models = _feature6_module("copilot.models")
+    from sqlalchemy import update
+
     expected = {
         "open": {"in_progress", "waiting_on_customer", "resolved"},
         "in_progress": {"waiting_on_customer", "resolved"},
@@ -297,26 +300,58 @@ def test_T3a_every_allowed_status_transition_succeeds(ticket_stack: tuple[Any, A
         "closed": set(),
     }
     assert {key: set(value) for key, value in tickets.MOVES.items()} == expected
+    ticket_number = 0
     for source, destinations in expected.items():
         for destination in destinations:
-            created = _create_ticket(desk, summary=f"Transition {source} to {destination}")
+            ticket_number += 1
+            created = _create_ticket(
+                desk, order_id=f"QB-T3-{ticket_number:04d}",
+                summary=f"Transition {source} to {destination}",
+            )
             _move_to(desk, created["ticket_id"], source)
+            sentinel_time = datetime(2000, 1, 1)
+            with engine.begin() as connection:
+                connection.execute(
+                    update(models.Ticket)
+                    .where(models.Ticket.ticket_id == created["ticket_id"])
+                    .values(updated_at=sentinel_time)
+                )
             result = desk.set_status(created["ticket_id"], destination)
             assert result["ok"], result
-            assert desk.get(created["ticket_id"])["status"] == destination
+            updated = desk.get(created["ticket_id"])
+            assert updated["status"] == destination
+            assert updated["updated_at"].replace(tzinfo=None) != sentinel_time
 
 
 def test_T3b_forbidden_transitions_and_closed_status_are_unchanged(ticket_stack: tuple[Any, Any, Any]) -> None:
-    desk, tickets, _ = ticket_stack
+    desk, tickets, engine = ticket_stack
+    models = _feature6_module("copilot.models")
+    from sqlalchemy import update
     statuses = set(tickets.STATUSES)
+    ticket_number = 0
     for source in statuses:
         for destination in statuses - set(tickets.MOVES[source]):
-            created = _create_ticket(desk, summary=f"Invalid transition from {source}")
+            ticket_number += 1
+            created = _create_ticket(
+                desk, order_id=f"QB-T3B-{ticket_number:04d}",
+                summary=f"Invalid transition from {source}",
+            )
             _move_to(desk, created["ticket_id"], source)
+            sentinel_time = datetime(2000, 1, 1)
+            with engine.begin() as connection:
+                connection.execute(
+                    update(models.Ticket)
+                    .where(models.Ticket.ticket_id == created["ticket_id"])
+                    .values(updated_at=sentinel_time)
+                )
             result = desk.set_status(created["ticket_id"], destination)
             assert result["ok"] is False
-            assert desk.get(created["ticket_id"])["status"] == source
-    closed = _create_ticket(desk, summary="Closed status is final")
+            unchanged = desk.get(created["ticket_id"])
+            assert unchanged["status"] == source
+            assert unchanged["updated_at"] == sentinel_time
+    closed = _create_ticket(
+        desk, order_id="QB-T3B-CLOSED", summary="Closed status is final",
+    )
     _move_to(desk, closed["ticket_id"], "closed")
     assert not tickets.MOVES["closed"]
 
