@@ -2,7 +2,7 @@
 
 - Spec: `specs/phase2-setup/spec.md`
 - Plan: `specs/phase2-setup/plan.md`
-- Status: Planning only; no implementation or tests started
+- Status: Phase 2 setup implementation complete; feature implementation has not started
 
 > Execute one task at a time. Write or update the named offline criterion tests before configuration implementation. Do not alter Phase 1 business rules, supplied datasets, or source client documents.
 
@@ -13,8 +13,8 @@
 - [x] 5 (P2–P5, S3, S6, G18): Add offline setup tests for manifest, environment placeholders, ignore policy, and mocked configuration selection. | Files: `tests/test_setup_phase2.py`, `specs/phase2-setup/plan.md` | Done: setup tests cover SET-1 through SET-4, including 1536-dimension OpenAI embeddings, Pinecone API key/index/namespace, Neon PostgreSQL URL, minimum score, frontend origin, message-rate setting, and missing/invalid configuration; provider constructors are mocked and no test performs network calls. The Pinecone mock follows the installed SDK signature. RED check: 4 passed and 15 expected missing-configuration failures.
 - [x] 6 (P3, P4): Implement only the settings and injectable constructor seams needed for approved OpenAI, Pinecone, and Neon configuration. | Files: `copilot/config.py`, `tests/test_setup_phase2.py`, `specs/phase2-setup/plan.md` | Done: added validated embedding, Pinecone client, Neon engine, and non-secret runtime-settings factories; malformed required values return actionable errors without echoing credentials; mocked setup tests pass; complete suite reported 228 passed.
 - [x] 7 (P6, P7, S7): Run the complete offline suite and verify Phase 1 regression compatibility. | Files: `tests/`, `specs/phase2-setup/tasks.md` | Done: `uv run pytest` reported 228 passed, including all Phase 1 tests and 20 Phase 2 setup test cases; setup factories were mocked and no tests contacted external services.
-- [ ] 8 (X1–X5, K1–K8, A1–A12, T1–T13, G13–G18, E1–E3): Review requirement mapping, supplied-file hashes, secrets, tracked files, and setup diff; record completion only for criteria actually satisfied. | Files: `specs/phase2-setup/spec.md`, `specs/phase2-setup/plan.md`, `specs/phase2-setup/tasks.md`, repository status | Done when: Phase 1 is preserved, supplied inputs are unchanged, no credentials are tracked, all setup tests pass, and setup documentation is accurate.
-- [ ] Final: Run `uv run pytest`, inspect `git diff` and `git status`, then set spec status to Done only after all setup acceptance criteria pass. | Files: all setup files | Done when: offline suite is green, no live service was contacted, and the checklist accurately records verified outcomes.
+- [x] 8 (X1–X5, K1–K8, A1–A12, T1–T13, G13–G18, E1–E3): Review requirement mapping, supplied-file hashes, secrets, tracked files, and setup diff; record completion only for criteria actually satisfied. | Files: `specs/phase2-setup/spec.md`, `specs/phase2-setup/plan.md`, `specs/phase2-setup/tasks.md`, repository status | Done: all 24 supplied Phase 2 data/evaluation inputs are committed and match the recorded manifest hash; `.env` is ignored and not tracked, `.env.example` secrets are empty, and the source requirements remain unchanged.
+- [x] Final: Run `uv sync`, `uv lock --check`, `uv run pytest`, inspect `git diff` and `git status`, then set the spec status to Checked after local verification. | Files: all setup files | Done: uv sync/lock checks passed, `uv run pytest` reported 228 passed, all intended setup changes are committed, and no external service was contacted.
 
 ## Criterion-to-task map
 

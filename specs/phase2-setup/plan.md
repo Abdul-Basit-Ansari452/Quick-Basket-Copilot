@@ -1,7 +1,7 @@
 # Plan: Phase 2 Setup
 
 - Spec: `specs/phase2-setup/spec.md`
-- Status: Planning only
+- Status: Setup implementation complete and verified locally; merge pending
 
 > This plan prepares setup boundaries only. It does not implement a Phase 2 feature.
 

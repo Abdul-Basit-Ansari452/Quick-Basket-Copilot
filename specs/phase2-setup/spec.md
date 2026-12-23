@@ -1,7 +1,7 @@
 # Spec: Phase 2 Setup
 
 - Feature: Phase 2 platform and configuration setup
-- Status: Draft
+- Status: Checked (setup implemented and verified locally; merge pending)
 
 > This setup stage prepares the existing repository for Phase 2. It does not implement Phase 2 features.
 
