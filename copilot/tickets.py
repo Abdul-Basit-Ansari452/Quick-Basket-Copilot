@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
-from copilot.db import get_session_factory
+from copilot.db import get_session_factory, session_scope
+from copilot.models import Ticket
 from copilot.repositories import RefundRepository, TicketRepository
 from copilot.safety import mask_pii
 from copilot.triage import LEGAL_PUBLIC_TERMS, SAFETY_TERMS
@@ -235,3 +238,65 @@ class TicketDesk:
         if result == "forbidden":
             return {"ok": False, "error": "Ticket status transition is not allowed."}
         return {"ok": True}
+
+
+def approve_refund_ticket(desk: TicketDesk, store: Any, ticket_id: str) -> dict[str, Any]:
+    """Recheck Store rules and atomically save payment plus ticket resolution."""
+    store.use_refund_repository(desk._refunds)
+    try:
+        with session_scope(desk._session_factory) as session:
+            ticket = session.scalar(
+                select(Ticket).where(Ticket.ticket_id == ticket_id).with_for_update()
+            )
+            if ticket is None:
+                return {"ok": False, "error": "Ticket was not found."}
+            if ticket.reason != "refund_review":
+                return {"ok": False, "error": "Ticket is not a refund review."}
+            if "resolved" not in MOVES.get(ticket.status, frozenset()):
+                return {"ok": False, "error": "Ticket cannot be resolved from its current status."}
+            if (
+                ticket.order_id is None or ticket.refund_sku is None
+                or ticket.refund_reason is None
+            ):
+                return {"ok": False, "error": "Refund ticket details are incomplete."}
+            payment = store.issue_refund(
+                ticket.order_id,
+                ticket.refund_sku,
+                ticket.refund_reason,
+                customer_id=ticket.customer_id,
+                ticket_id=ticket.ticket_id,
+                session=session,
+            )
+            if not payment.get("ok"):
+                return {"ok": False, "error": str(payment.get("error", "Refund is not eligible."))}
+            ticket.status = "resolved"
+            ticket.updated_at = datetime.now(timezone.utc)
+            result = {"ok": True, "refund_id": payment["refund_id"], "amount": payment["amount"]}
+        return result
+    except IntegrityError:
+        return {"ok": False, "error": "Item line was already refunded."}
+    except SQLAlchemyError:
+        return {"ok": False, "error": "Refund approval could not be processed."}
+
+
+def reject_refund_ticket(desk: TicketDesk, ticket_id: str, reason: str) -> dict[str, Any]:
+    """Resolve a pending refund ticket and store the staff rejection reason."""
+    if not isinstance(reason, str) or not reason.strip():
+        return {"ok": False, "error": "A rejection reason is required."}
+    try:
+        with session_scope(desk._session_factory) as session:
+            ticket = session.scalar(
+                select(Ticket).where(Ticket.ticket_id == ticket_id).with_for_update()
+            )
+            if ticket is None:
+                return {"ok": False, "error": "Ticket was not found."}
+            if ticket.reason != "refund_review":
+                return {"ok": False, "error": "Ticket is not a refund review."}
+            if "resolved" not in MOVES.get(ticket.status, frozenset()):
+                return {"ok": False, "error": "Ticket cannot be resolved from its current status."}
+            ticket.staff_reply = mask_pii(reason.strip())
+            ticket.status = "resolved"
+            ticket.updated_at = datetime.now(timezone.utc)
+        return {"ok": True}
+    except SQLAlchemyError:
+        return {"ok": False, "error": "Refund rejection could not be processed."}

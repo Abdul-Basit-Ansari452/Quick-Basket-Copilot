@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from copilot.config import store_today
 from copilot.safety import mask_pii
@@ -84,6 +85,10 @@ class Store:
             "delivery_fee": order["delivery_fee"],
             "total": order["total"],
         }
+
+    def use_refund_repository(self, refund_repository: Any) -> None:
+        """Attach the Feature 6 durable repository for this Store instance."""
+        self._refund_repository = refund_repository
 
     def find_products(self, query: str) -> list[dict[str, Any]]:
         """Find up to five products by case-insensitive name or SKU substring."""
@@ -166,6 +171,7 @@ class Store:
         reason: str,
         customer_id: str | None = None,
         ticket_id: str | None = None,
+        session: Session | None = None,
     ) -> dict[str, Any]:
         """Recheck all refund rules and save one successful line refund."""
         decision = self.check_refund(order_id, sku, reason)
@@ -182,15 +188,22 @@ class Store:
             if owner_id is None:
                 return {"ok": False, "error": "Order owner could not be verified."}
             try:
-                saved = self._refund_repository.save_paid({
+                row = {
                     "customer_id": owner_id,
                     "order_id": canonical_id,
                     "sku": line["sku"],
                     "reason": normalized_reason,
                     "amount": decision["amount"],
                     "ticket_id": ticket_id,
-                })
+                }
+                saved = (
+                    self._refund_repository.save_paid(row, session=session)
+                    if session is not None
+                    else self._refund_repository.save_paid(row)
+                )
             except (IntegrityError, SQLAlchemyError):
+                if session is not None:
+                    raise
                 return {"ok": False, "error": "Refund could not be saved."}
             if not saved.get("ok"):
                 return {"ok": False, "error": str(saved.get("error", "Item line was already refunded."))}

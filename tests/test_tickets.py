@@ -673,6 +673,29 @@ def test_T8d_eligible_refund_approval_persists_payment_and_resolves_ticket(
     assert desk.get(created["ticket_id"])["status"] == "resolved"
 
 
+def test_T8d_duplicate_payment_does_not_resolve_refund_ticket(
+    ticket_stack: tuple[Any, Any, Any],
+) -> None:
+    desk, tickets, _ = ticket_stack
+    desk._refunds.save_paid({
+        "customer_id": "C-101", "order_id": "QB-1001", "sku": "G-201",
+        "reason": "damaged", "amount": 2350, "ticket_id": None,
+    })
+    created = _create_ticket(
+        desk, order_id="QB-1001", reason="refund_review", summary="Already paid",
+        category="refund", priority="high",
+        refund={"sku": "G-201", "amount": 2350, "refund_reason": "damaged"},
+    )
+
+    result = tickets.approve_refund_ticket(
+        desk, Store(data_dir=DATA, today="2026-12-21"), created["ticket_id"],
+    )
+
+    assert result == {"ok": False, "error": "Item line was already refunded."}
+    assert len(desk.list_refunds()) == 1
+    assert desk.get(created["ticket_id"])["status"] == "open"
+
+
 def test_T8e_rejection_records_reason_without_payment(ticket_stack: tuple[Any, Any, Any]) -> None:
     desk, tickets, _ = ticket_stack
     created = _create_ticket(

@@ -241,6 +241,7 @@ def _create_customer_ticket(
     *, model: Any, desk: Any, customers: dict[str, dict[str, Any]],
     customer_id: str, reason: str, summary: str,
     order_id: str | None = None,
+    refund: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Triage a handover and use the injected Feature 6 desk contract."""
     safe_summary = " ".join(summary.split())[:200] or "Customer support request"
@@ -285,6 +286,7 @@ def _create_customer_ticket(
         chat_summary=safe_summary,
         language=language,
         needs_human=needs_human,
+        refund=refund,
     )
 
 
@@ -360,6 +362,18 @@ def _customer_tools(
             if not payment.get("ok"):
                 return _json({"result": "refused", "message": str(payment.get("error", "Refund not eligible."))})
             return _json({"result": "paid", "refund_id": payment["refund_id"], "amount": payment["amount"]})
+        canonical_sku = sku
+        get_order = getattr(store, "get_order", None)
+        if callable(get_order):
+            order = get_order(canonical)
+            if isinstance(order, dict):
+                matched_item = next(
+                    (item for item in order.get("items", [])
+                     if item.get("sku", "").casefold() == sku.casefold()),
+                    None,
+                )
+                if matched_item is not None:
+                    canonical_sku = matched_item["sku"]
         ticket = _create_customer_ticket(
             model=model,
             desk=desk,
@@ -368,6 +382,11 @@ def _customer_tools(
             reason="refund_review",
             summary=f"Refund review for order {canonical}, item {sku}: {reason}",
             order_id=canonical,
+            refund={
+                "sku": canonical_sku,
+                "amount": amount,
+                "refund_reason": re.sub(r"[ -]+", "_", reason.strip().casefold()),
+            },
         )
         if not ticket.get("ok"):
             return _json({"result": "refused", "message": "The refund review ticket could not be created."})

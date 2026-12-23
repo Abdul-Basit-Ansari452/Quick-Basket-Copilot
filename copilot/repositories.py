@@ -174,6 +174,10 @@ class RefundRepository:
             refunds = session.scalars(select(Refund).order_by(Refund.created_at, Refund.id))
             return [refund_record(refund) for refund in refunds]
 
+    def list_refunds(self) -> list[dict[str, Any]]:
+        """Return paid refunds using the Store repository protocol name."""
+        return self.all()
+
     def has_item(self, order_id: str, sku: str) -> bool:
         """Return whether the order line already has a completed refund."""
         with self._session_factory() as session:
@@ -181,9 +185,16 @@ class RefundRepository:
                 select(Refund.id).where(Refund.order_id == order_id, Refund.sku == sku)
             ) is not None
 
-    def save_paid(self, row: dict[str, Any]) -> dict[str, Any]:
-        """Persist one Store-approved refund and assign its public number."""
+    def save_paid(self, row: dict[str, Any], session: Session | None = None) -> dict[str, Any]:
+        """Persist one Store-approved refund, optionally in a caller transaction."""
         provisional_id = f"R-{uuid4().hex[:16]}"
+        if session is not None:
+            refund = Refund(refund_id=provisional_id, **row)
+            session.add(refund)
+            session.flush()
+            refund.refund_id = f"RF-{refund.id:04d}"
+            session.flush()
+            return {"ok": True, "refund_id": refund.refund_id, "amount": refund.amount}
         try:
             with session_scope(self._session_factory) as session:
                 refund = Refund(refund_id=provisional_id, **row)
