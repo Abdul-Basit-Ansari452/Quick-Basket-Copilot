@@ -262,13 +262,18 @@ def create_app(
         "http://localhost:3000,http://127.0.0.1:3000",
     )
     allowed_origins = [origin.strip() for origin in configured_origins.split(",") if origin.strip()]
+    allowed_origins.extend(
+        origin.strip()
+        for origin in (os.environ.get("FRONTEND_ORIGIN", ""), frontend_origin or "")
+        if origin.strip() and origin.strip() not in allowed_origins
+    )
     if any("*" in origin for origin in allowed_origins):
         raise ValueError("FRONTEND_ALLOWED_ORIGINS must use explicit origins; wildcard is forbidden.")
     application.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Authorization", "Content-Type"],
         allow_credentials=False,
     )
     application.state.store = store if store is not None else Store(data_dir=data_dir)
