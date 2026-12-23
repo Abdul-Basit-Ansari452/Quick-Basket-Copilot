@@ -1,0 +1,47 @@
+# Tasks: Phase 2 Feature 4 — Knowledge Base
+
+- Spec: `specs/04-knowledge-base/spec.md`
+- Plan: `specs/04-knowledge-base/plan.md`
+- Status: Planning only; application implementation has not started
+
+> Work sequentially. Write each criterion test before its implementation. Use fake embeddings and fake/mocked Pinecone only. Preserve Phase 1 behavior and all supplied help/evaluation files. Do not run live E1 during offline implementation.
+
+- [ ] 1 (P1): Add an offline manifest test for `langchain-text-splitters`. | Files: `tests/test_knowledge.py` | Done when: the test fails because the dependency is absent and makes no network requests.
+- [ ] 2 (P1): Add `langchain-text-splitters` using uv and verify its lock resolution and Phase 1 regression. | Files: `pyproject.toml`, `uv.lock` | Done when: `uv sync` succeeds with the existing stack intact and the offline suite remains green.
+- [ ] 3 (K1, X5, G13 boundary): Add RED tests for loading every Markdown help page with exact `file` and `title` metadata, help-only result identity, and prompt-like text remaining data. | Files: `tests/test_knowledge.py` | Done when: tests expose only missing knowledge-layer behavior.
+- [ ] 4 (K1, X5, G13 boundary): Implement `load_help_pages(folder="data/help")`. | Files: `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: one Document is produced per Markdown page with source metadata; prompt-like content remains text and no chat model is called.
+- [ ] 5 (K2): Add RED tests for `## ` boundaries, 800-character cap, small overlap, and chunk metadata. | Files: `tests/test_knowledge.py` | Done when: tests expose missing chunking behavior without changing supplied pages.
+- [ ] 6 (K2): Implement `split_pages(pages, max_chars=800)`. | Files: `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: all chunks meet the cap and preserve `file`, `title`, `heading`, and `source`.
+- [ ] 7 (K3): Add RED tests for configured embedding model/dimension and shared injected embedding instance. | Files: `tests/test_knowledge.py` | Done when: fake-only tests expose a missing or inconsistent embedding seam.
+- [ ] 8 (K3): Add deterministic 1536-dimensional fake embeddings and wire the injected embedding object. | Files: `tests/fakes.py`, `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: indexing and query use the same interface; tests make no API requests.
+- [ ] 9 (K4): Add RED tests for Pinecone index/namespace, cosine metric, 1536 dimensions, and incompatible index errors. | Files: `tests/test_knowledge.py` | Done when: fake Pinecone asserts the complete contract offline.
+- [ ] 10 (K4): Implement Pinecone index validation and namespace-scoped chunk storage. | Files: `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: fake index receives vectors and metadata; incompatible index properties fail clearly.
+- [ ] 11 (K5): Add RED tests for repeated rebuild, stable counts, namespace replacement, and stale/duplicate removal. | Files: `tests/test_knowledge.py` | Done when: tests fail against a missing or non-idempotent rebuild.
+- [ ] 12 (K5): Implement `build_index(...)` with deterministic IDs and help-namespace replacement. | Files: `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: repeated builds return equal counts and one current vector per chunk.
+- [ ] 13 (K6, K7): Add RED tests for result shape, descending score, top-three cap, and cutoff boundaries. | Files: `tests/test_knowledge.py` | Done when: fake matches cover below-cutoff and exact-cutoff behavior.
+- [ ] 14 (K6, K7): Implement `HelpSearch.search(query)` ranking, projection, namespace query, and cutoff. | Files: `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: results contain `text/source/file/score`, are best-first, capped at three, and weak matches are omitted.
+- [ ] 15 (K8): Add RED tests for unavailable index and safe retrieval failure output. | Files: `tests/test_knowledge.py` | Done when: fake SDK failures expose no crash or provider details.
+- [ ] 16 (K8): Implement safe retrieval failure conversion. | Files: `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: search returns not-found, no results, and a clear non-secret error.
+- [ ] 17 (K5, E1): Add `rebuild-index` CLI wiring and offline E1 contract coverage for the 20 unchanged cases. | Files: `copilot/cli.py`, `tests/test_knowledge.py` | Done when: CLI reports counts and fake evaluation makes no external calls or data changes.
+- [ ] 18 (K1–K8, E1, S7): Run the full offline suite, verify Phase 1 regression, compare supplied-input hash, document the manual Pinecone prerequisite and E1 gate. | Files: tests and specs | Done when: every K criterion has passing offline coverage and no live score is fabricated.
+- [ ] Final: Review the changes and set status to Checked only after implementation-time verification. | Files: `spec.md`, `plan.md`, `tasks.md` | Done when: checklist reflects verified state and E1 remains explicitly unreported until authorized.
+
+## Criterion-to-task and test map
+
+| Criterion | Task(s) | Test |
+|---|---:|---|
+| P1-a | 1–2 | `test_P1a_langchain_text_splitters_is_declared` |
+| K1-a | 3–4 | `test_K1a_loads_markdown_pages_with_file_and_title_metadata` |
+| K1-b | 3–4, 13–14 | `test_K1b_search_results_are_from_help_page_chunks_only` |
+| X5-a | 3–4, 13–14 | `test_K1b_search_results_are_from_help_page_chunks_only` |
+| G13-a (Feature 4 indexing boundary only) | 3–4, 7–8 | `test_G13a_prompt_like_help_text_remains_plain_document_data` |
+| K2-a | 5–6 | `test_K2a_splits_sections_and_long_text_at_800_character_limit_with_overlap` |
+| K2-b | 5–6 | `test_K2b_each_chunk_preserves_required_source_metadata` |
+| K3-a | 7–8 | `test_K3a_index_and_query_use_configured_1536_dimension_fake_embeddings` |
+| K4-a | 9–10 | `test_K4a_indexes_vectors_in_configured_pinecone_namespace_with_cosine_contract` |
+| K4-b | 9–10 | `test_K4b_rejects_missing_or_incompatible_pinecone_index` |
+| K5-a | 11–12 | `test_K5a_repeated_rebuild_replaces_namespace_without_duplicates` |
+| K6-a | 13–14 | `test_K6a_search_returns_three_best_results_with_sources_and_scores` |
+| K7-a | 13–14 | `test_K7a_min_score_boundary_returns_not_found_below_and_match_at_cutoff` |
+| K8-a | 15–16 | `test_K8a_pinecone_failure_returns_clear_safe_error_without_crashing` |
+| E1-a | 17–18 | `test_E1a_help_eval_contract_scores_expected_files_in_top_three_without_network` plus authorized live evaluation for the 17/20 target |
