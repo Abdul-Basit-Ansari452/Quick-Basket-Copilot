@@ -68,12 +68,13 @@ The implementation should type against the technical `TicketDesk` interface, not
 
 ## 5. Test plan
 
-Plan at least these 39 offline tests (all customer API/model calls use local fakes):
+Plan at least these 40 offline tests (all customer API/model calls use local fakes):
 
 | Test name | Rule | Checks |
 |---|---|---|
 | `test_A1a_valid_customer_login_returns_token_and_identity` | A1 | Supplied record correct last4 returns the exact success fields. |
 | `test_A1b_unknown_id_and_wrong_digits_share_exact_failure` | A1 | Same 401 and exact detail for both failures. |
+| `test_A1c_customer_file_load_and_last_four_validation` | A1 | Supplied fictional data loads keyed by ID; only the correct phone suffix authenticates. |
 | `test_A2a_login_token_is_unpredictable_and_server_mapped` | A2 | Secure token generator is used; token maps to the authenticated ID and is not predictable from ID. |
 | `test_A2b_logout_revokes_customer_token` | A2 | Logout returns ok; token is refused afterward. |
 | `test_A3a_customer_identity_comes_only_from_authenticated_context` | A3 | No customer ID in chat input/tool schemas; tool runtime context wins. |

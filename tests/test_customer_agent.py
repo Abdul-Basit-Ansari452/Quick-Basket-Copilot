@@ -112,6 +112,14 @@ def test_A3a_customer_identity_comes_only_from_authenticated_context(tmp_path: P
     assert result["reply"] == "Hello."
 
 
+def test_A1c_customer_file_load_and_last_four_validation() -> None:
+    module = customer_agent_module()
+    customers = module.load_customers(str(CUSTOMER_DATA))
+    assert module.check_login(customers, "C-101", "4567") is True
+    assert module.check_login(customers, "C-101", "0000") is False
+    assert module.check_login(customers, "C-999", "4567") is False
+
+
 def test_A4a_customer_agent_registers_exactly_eight_tools(tmp_path: Path) -> None:
     module = customer_agent_module()
     captured: dict[str, Any] = {}

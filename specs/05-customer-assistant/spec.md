@@ -126,6 +126,7 @@ Keep existing staff routes (`/chat`, `/approve`, `/approvals`, `/tickets`, `/ref
 |---|---|
 | A1-a | `test_A1a_valid_customer_login_returns_token_and_identity` |
 | A1-b | `test_A1b_unknown_id_and_wrong_digits_share_exact_failure` |
+| A1-a (helper) | `test_A1c_customer_file_load_and_last_four_validation` |
 | A2-a | `test_A2a_login_token_is_unpredictable_and_server_mapped` |
 | A2-b | `test_A2b_logout_revokes_customer_token` |
 | A3-a | `test_A3a_customer_identity_comes_only_from_authenticated_context` |
