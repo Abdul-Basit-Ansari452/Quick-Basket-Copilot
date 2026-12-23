@@ -130,6 +130,7 @@ Keep existing staff routes (`/chat`, `/approve`, `/approvals`, `/tickets`, `/ref
 | A2-a | `test_A2a_login_token_is_unpredictable_and_server_mapped` |
 | A2-b | `test_A2b_logout_revokes_customer_token` |
 | A3-a | `test_A3a_customer_identity_comes_only_from_authenticated_context` |
+| A3-a | `test_A3b_chat_uses_only_session_identity_and_customer_scoped_thread` |
 | A4-a | `test_A4a_customer_agent_registers_exactly_eight_tools` |
 | A4-b | `test_A4b_get_my_orders_returns_only_owned_order_projection` |
 | A4-c/A7-a | `test_A7a_foreign_and_unknown_order_lookup_are_identical` |

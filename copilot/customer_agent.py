@@ -5,8 +5,16 @@ from __future__ import annotations
 import hmac
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+
+@dataclass(frozen=True)
+class CustomerContext:
+    """Identity supplied only by the authenticated backend session."""
+
+    customer_id: str
 
 
 def load_customers(path: str | Path = "data/customers.json") -> dict[str, dict[str, Any]]:

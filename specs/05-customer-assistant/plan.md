@@ -68,7 +68,7 @@ The implementation should type against the technical `TicketDesk` interface, not
 
 ## 5. Test plan
 
-Plan at least these 40 offline tests (all customer API/model calls use local fakes):
+Plan at least these 41 offline tests (all customer API/model calls use local fakes):
 
 | Test name | Rule | Checks |
 |---|---|---|
@@ -78,6 +78,7 @@ Plan at least these 40 offline tests (all customer API/model calls use local fak
 | `test_A2a_login_token_is_unpredictable_and_server_mapped` | A2 | Secure token generator is used; token maps to the authenticated ID and is not predictable from ID. |
 | `test_A2b_logout_revokes_customer_token` | A2 | Logout returns ok; token is refused afterward. |
 | `test_A3a_customer_identity_comes_only_from_authenticated_context` | A3 | No customer ID in chat input/tool schemas; tool runtime context wins. |
+| `test_A3b_chat_uses_only_session_identity_and_customer_scoped_thread` | A3/A6 | Captured invoke context and thread derive from the authenticated customer and chat ID. |
 | `test_A4a_customer_agent_registers_exactly_eight_tools` | A4 | Exact set, including no `issue_refund`. |
 | `test_A4b_get_my_orders_returns_only_owned_order_projection` | A4 | IDs from customer record only; exact four fields. |
 | `test_A7a_foreign_and_unknown_order_lookup_are_identical` | A4/A7 | Same text for foreign and unknown orders; no foreign values returned. |

@@ -92,7 +92,14 @@ def build_customer_agent(tmp_path: Path, model: FakeChatModel | None = None, *,
     )
 
 
-def test_A3a_customer_identity_comes_only_from_authenticated_context(tmp_path: Path) -> None:
+def test_A3a_customer_context_contains_only_session_identity() -> None:
+    module = customer_agent_module()
+    context = module.CustomerContext(customer_id="C-101")
+    assert context.customer_id == "C-101"
+    assert set(context.__dataclass_fields__) == {"customer_id"}
+
+
+def test_A3b_chat_uses_only_session_identity_and_customer_scoped_thread() -> None:
     module = customer_agent_module()
     captured: dict[str, Any] = {}
 
