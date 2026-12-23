@@ -1,7 +1,7 @@
 # Plan: Phase 2 Feature 6 — Tickets and Refunds
 
 - Spec: `specs/06-tickets-refunds/spec.md`
-- Status: Draft; approved T6 and staff-role extensions are recorded; application implementation has not started
+- Status: Implementation in progress; approved T6 and staff-role extensions are recorded; tasks 1–4 are complete; Neon remains untouched
 
 ## 1. Implementation approach
 

@@ -244,11 +244,13 @@ def test_T2b_ticket_constraints_validate_fields_and_mask_chat_summary(ticket_sta
     assert "[PHONE]" in saved
 
 
-def test_T2c_refund_ticket_relationship_and_duplicate_line_constraints_are_defined(
-    ticket_stack: tuple[Any, Any, Any],
-) -> None:
-    _, _, _ = ticket_stack
+def test_T2c_refund_ticket_relationship_and_duplicate_line_constraints_are_defined() -> None:
+    db = _feature6_module("copilot.db")
     models = _feature6_module("copilot.models")
+    from sqlalchemy import create_engine
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    db.Base.metadata.create_all(engine)
     refund_table = models.Refund.__table__
     foreign_keys = {foreign_key.target_fullname for foreign_key in refund_table.foreign_keys}
     unique_columns = {
@@ -264,10 +266,13 @@ def test_T2c_refund_ticket_relationship_and_duplicate_line_constraints_are_defin
 
     assert "tickets.ticket_id" in foreign_keys
     assert ("order_id", "sku") in unique_columns
+    assert models.Ticket.refund.property.uselist is False
+    assert models.Refund.ticket.property.uselist is False
     assert any(
         index.unique and index.dialect_options["postgresql"].get("where") is not None
         for index in models.Ticket.__table__.indexes
     )
+    engine.dispose()
 
 
 def test_T3a_every_allowed_status_transition_succeeds(ticket_stack: tuple[Any, Any, Any]) -> None:
