@@ -1,12 +1,15 @@
 """FastAPI endpoints for the in-process QuickBasket support agent."""
 
 import os
+import secrets
+import time
+from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
@@ -15,8 +18,16 @@ from pydantic import BaseModel, ConfigDict
 
 from copilot.agent import build_api_agent
 from copilot.config import get_model
+from copilot.customer_agent import (
+    CustomerContext,
+    _create_customer_ticket,
+    build_customer_agent,
+    chat_once,
+    detect_handover,
+    load_customers,
+)
 from copilot.logs import log_event, summarize_logs
-from copilot.safety import mask_pii
+from copilot.safety import check_input, mask_pii
 from copilot.store import Store
 
 
@@ -95,6 +106,61 @@ class LogSummaryResponse(BaseModel):
     errors: int
 
 
+class CustomerLoginRequest(BaseModel):
+    """Pretend login credentials for one supplied fictional customer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    customer_id: str
+    last4: str
+
+
+class CustomerLoginResponse(BaseModel):
+    """Token and minimal identity returned after a successful customer login."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str
+    customer_id: str
+    name: str
+
+
+class CustomerLogoutResponse(BaseModel):
+    """Confirmation that one app-local customer token was revoked."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+
+
+class CustomerChatRequest(BaseModel):
+    """One customer message addressed to a customer-scoped chat ID."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    chat_id: str
+    message: str
+
+
+class CustomerChatResponse(BaseModel):
+    """Reply and current-turn references returned to a customer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    chat_id: str
+    reply: str
+    sources: list[str]
+    ticket: dict[str, str] | None
+
+
+class CustomerTicketsResponse(BaseModel):
+    """Customer-visible ticket fields only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tickets: list[dict[str, Any]]
+
+
 def _build_resources(application: FastAPI, model: Any) -> None:
     """Build per-app agent resources around the selected model."""
     application.state.model = model
@@ -104,6 +170,16 @@ def _build_resources(application: FastAPI, model: Any) -> None:
         checkpointer=application.state.checkpointer,
         log_path=application.state.log_path,
     )
+    if application.state.desk is not None and application.state.search is not None:
+        application.state.customer_agent = build_customer_agent(
+            model,
+            application.state.store,
+            application.state.desk,
+            application.state.search,
+            application.state.customers,
+            checkpointer=application.state.customer_checkpointer,
+            log_path=application.state.log_path,
+        )
 
 
 def _mask_value(value: Any) -> Any:
@@ -124,6 +200,15 @@ def _approval_value(value: Any, key: str, default: Any = None) -> Any:
     if isinstance(value, dict):
         return value.get(key, default)
     return getattr(value, key, default)
+
+
+def _customer_id_for_token(application: FastAPI, authorization: str | None) -> str:
+    """Resolve the app-local bearer token or reject the customer request."""
+    scheme, separator, token = (authorization or "").partition(" ")
+    customer_id = application.state.customer_tokens.get(token) if separator and scheme.casefold() == "bearer" else None
+    if customer_id is None:
+        raise HTTPException(status_code=401, detail="A valid customer session is required.")
+    return customer_id
 
 
 def _pending_response(application: FastAPI, thread_id: str, result: dict[str, Any]) -> ChatResponse:
@@ -151,10 +236,17 @@ def _pending_response(application: FastAPI, thread_id: str, result: dict[str, An
 
 def create_app(
     model: Any | None = None,
-    data_dir: str | Path = "data",
+    store: Any | None = None,
+    desk: Any | None = None,
+    search: Any | None = None,
+    customers: dict[str, dict[str, Any]] | None = None,
     log_path: str | Path = "logs/copilot.jsonl",
+    frontend_origin: str | None = None,
+    max_messages: int | None = None,
+    *,
+    data_dir: str | Path = "data",
 ) -> FastAPI:
-    """Create an isolated API app; configured models load only during startup."""
+    """Create isolated staff/customer API state while retaining legacy data_dir callers."""
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -172,24 +264,199 @@ def create_app(
         "http://localhost:3000,http://127.0.0.1:3000",
     )
     allowed_origins = [origin.strip() for origin in configured_origins.split(",") if origin.strip()]
+    allowed_origins.extend(
+        origin.strip()
+        for origin in (os.environ.get("FRONTEND_ORIGIN", ""), frontend_origin or "")
+        if origin.strip() and origin.strip() not in allowed_origins
+    )
     if any("*" in origin for origin in allowed_origins):
         raise ValueError("FRONTEND_ALLOWED_ORIGINS must use explicit origins; wildcard is forbidden.")
     application.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Authorization", "Content-Type"],
         allow_credentials=False,
     )
-    application.state.store = Store(data_dir=data_dir)
+    application.state.store = store if store is not None else Store(data_dir=data_dir)
     application.state.log_path = Path(log_path)
     application.state.checkpointer = InMemorySaver()
+    application.state.customer_checkpointer = InMemorySaver()
     application.state.model = model
     application.state.agent = None
+    application.state.customer_agent = None
     application.state.pending_approvals = {}
     application.state.pending_approval_details = {}
+    application.state.customer_tokens: dict[str, str] = {}
+    application.state.customers = customers if customers is not None else load_customers()
+    application.state.desk = desk
+    application.state.search = search
+    application.state.frontend_origin = frontend_origin
+    if max_messages is None:
+        try:
+            max_messages = int(os.environ.get("MAX_MESSAGES_PER_10_MIN", "20"))
+        except ValueError as exc:
+            raise ValueError("MAX_MESSAGES_PER_10_MIN must be a positive integer.") from exc
+    if max_messages <= 0:
+        raise ValueError("MAX_MESSAGES_PER_10_MIN must be a positive integer.")
+    application.state.max_messages = max_messages
+    application.state.customer_message_times: dict[str, deque[float]] = defaultdict(deque)
+    application.state.login_failure_times: dict[str, deque[float]] = defaultdict(deque)
+    application.state.customer_locked_until: dict[str, float] = {}
     if model is not None:
         _build_resources(application, model)
+
+    @application.post("/api/login", response_model=CustomerLoginResponse)
+    def customer_login(request: CustomerLoginRequest) -> CustomerLoginResponse:
+        """Issue a random token only for a valid supplied customer record."""
+        from copilot.customer_agent import check_login
+
+        now = time.monotonic()
+        locked_until = application.state.customer_locked_until.get(request.customer_id, 0.0)
+        if now < locked_until:
+            log_event(
+                application.state.log_path, "rate_limited", level="WARNING",
+                customer_id=request.customer_id,
+            )
+            raise HTTPException(status_code=429, detail="Too many failed attempts. Try again later.")
+        failures = application.state.login_failure_times[request.customer_id]
+        while failures and failures[0] <= now - 600:
+            failures.popleft()
+        valid = check_login(application.state.customers, request.customer_id, request.last4)
+        log_event(
+            application.state.log_path,
+            "login",
+            level="INFO" if valid else "WARNING",
+            customer_id=request.customer_id,
+            ok=valid,
+        )
+        if not valid:
+            failures.append(now)
+            if len(failures) >= 5:
+                application.state.customer_locked_until[request.customer_id] = now + 600
+            raise HTTPException(status_code=401, detail="Wrong customer ID or digits.")
+        application.state.login_failure_times.pop(request.customer_id, None)
+        token = secrets.token_urlsafe(32)
+        application.state.customer_tokens[token] = request.customer_id
+        customer = application.state.customers[request.customer_id]
+        return CustomerLoginResponse(
+            token=token,
+            customer_id=request.customer_id,
+            name=str(customer["name"]),
+        )
+
+    @application.post("/api/logout", response_model=CustomerLogoutResponse)
+    def customer_logout(authorization: str | None = Header(default=None)) -> CustomerLogoutResponse:
+        """Revoke a token previously created by this app instance."""
+        scheme, separator, token = (authorization or "").partition(" ")
+        if not separator or scheme.casefold() != "bearer" or token not in application.state.customer_tokens:
+            raise HTTPException(status_code=401, detail="A valid customer session is required.")
+        del application.state.customer_tokens[token]
+        return CustomerLogoutResponse(ok=True)
+
+    @application.get("/api/health")
+    def customer_health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @application.post("/api/chat", response_model=CustomerChatResponse)
+    def customer_chat(
+        request: CustomerChatRequest,
+        authorization: str | None = Header(default=None),
+    ) -> CustomerChatResponse:
+        """Run an authenticated customer's turn and handle explicit handover first."""
+        customer_id = _customer_id_for_token(application, authorization)
+        now = time.monotonic()
+        message_times = application.state.customer_message_times[customer_id]
+        while message_times and message_times[0] <= now - 600:
+            message_times.popleft()
+        if len(message_times) >= application.state.max_messages:
+            log_event(
+                application.state.log_path, "rate_limited", level="WARNING",
+                customer_id=customer_id,
+            )
+            raise HTTPException(
+                status_code=429,
+                detail="You have sent too many messages. Please wait a little and try again.",
+            )
+        message_times.append(now)
+        if application.state.customer_agent is None:
+            raise HTTPException(status_code=503, detail="Customer support is unavailable right now.")
+        result_ticket: dict[str, str] | None = None
+        handover_reason = (
+            None if check_input(request.message) is not None else detect_handover(request.message)
+        )
+        if handover_reason is not None:
+            if application.state.desk is None:
+                raise HTTPException(status_code=503, detail="Customer support is unavailable right now.")
+            handover = _create_customer_ticket(
+                model=application.state.model,
+                desk=application.state.desk,
+                customers=application.state.customers,
+                customer_id=customer_id,
+                reason=handover_reason,
+                summary=request.message,
+            )
+            if handover.get("ok"):
+                result_ticket = {"ticket_id": str(handover["ticket_id"]),
+                                 "status": str(handover["status"])}
+                log_event(
+                    application.state.log_path, "escalated", customer_id=customer_id,
+                    reason=handover_reason, ticket_id=result_ticket["ticket_id"],
+                )
+                log_event(
+                    application.state.log_path, "ticket_created", customer_id=customer_id,
+                    ticket_id=result_ticket["ticket_id"], reason=handover_reason,
+                    priority="urgent" if handover_reason == "safety" else "high" if handover_reason == "legal" else "normal",
+                )
+        log_event(
+            application.state.log_path, "message_in", customer_id=customer_id,
+            thread_id=f"{customer_id}:{request.chat_id}",
+            text=mask_pii(request.message), chars=len(mask_pii(request.message)),
+        )
+        try:
+            turn = chat_once(application.state.customer_agent, customer_id, request.chat_id, request.message)
+        except Exception:
+            log_event(
+                application.state.log_path, "error", level="ERROR", customer_id=customer_id,
+                thread_id=f"{customer_id}:{request.chat_id}", where="customer_chat",
+                error="Customer agent request failed.",
+            )
+            turn = {
+                "reply": "Sorry, I could not complete that support lookup. I can create a ticket for our team to help.",
+                "sources": [],
+                "ticket": None,
+            }
+        ticket = result_ticket or turn["ticket"]
+        reply = turn["reply"]
+        if result_ticket is not None:
+            suffix = f" Ticket {result_ticket['ticket_id']} is {result_ticket['status']}. Our team replies within 24 hours."
+            if result_ticket["ticket_id"] not in reply:
+                reply = reply.rstrip() + suffix
+        log_event(
+            application.state.log_path, "message_out", customer_id=customer_id,
+            thread_id=f"{customer_id}:{request.chat_id}", text=reply,
+            chars=len(reply),
+        )
+        return CustomerChatResponse(
+            chat_id=request.chat_id,
+            reply=reply,
+            sources=turn["sources"],
+            ticket=ticket,
+        )
+
+    @application.get("/api/tickets", response_model=CustomerTicketsResponse)
+    def customer_tickets(authorization: str | None = Header(default=None)) -> CustomerTicketsResponse:
+        """Return only the ticket records returned for the authenticated customer."""
+        customer_id = _customer_id_for_token(application, authorization)
+        if application.state.desk is None:
+            raise HTTPException(status_code=503, detail="Customer tickets are unavailable right now.")
+        allowed = {"ticket_id", "status", "summary", "staff_reply"}
+        rows = application.state.desk.for_customer(customer_id)
+        return CustomerTicketsResponse(tickets=[
+            {key: mask_pii(str(value)) if isinstance(value, str) else value
+             for key, value in row.items() if key in allowed}
+            for row in rows
+        ])
 
     @application.post("/chat", response_model=ChatResponse)
     def chat(request: ChatRequest) -> ChatResponse:
