@@ -31,7 +31,7 @@
 - [x] 23 (G1–G7, G9, G14): Add RED tests for customer input refusal, three-strike ticket creation, prompt/output protection, PII masking, eight-call limit, and context-only access on every private tool. | Files: `tests/test_customer_agent.py` | Done when: all guardrail RED cases are mapped; included in commit `ae7cc36`.
 - [x] 24 (G1–G7, G9, G14): Reuse current input/output guardrail, three-strike, PII, and model-call protections for the customer agent, wiring only the authenticated customer to a G4 ticket. | Files: `copilot/customer_agent.py`, tests | Done when: six focused offline guardrail checks pass; blocked input skips the model, three strikes create one customer-scoped ticket, output leaks refuse, PII masks, and the eighth-call cap ends the run.
 - [x] 25 (G15, G16): Add RED tests for configured chat rate limit and five-failure per-ID lockout windows. | Files: `tests/test_customer_api.py` | Done when: deterministic threshold tests are committed in `ae7cc36`.
-- [ ] 26 (G15, G16): Implement rolling 10-minute per-customer request counters and 10-minute per-ID login lock state. | Files: `copilot/api.py`, tests | Done when: 21st message/fifth-failure boundaries match settings and use safe `rate_limited` events.
+- [x] 26 (G15, G16): Implement rolling 10-minute per-customer request counters and 10-minute per-ID login lock state. | Files: `copilot/api.py`, tests | Done when: focused offline rate and login checks pass (3 passed); the configured message cap and per-ID fifth-failure lock return 429 at the approved boundaries and log safe rate events.
 - [x] 27 (G17): Add RED tests for maximum two refund-tool invocations per customer/chat. | Files: `tests/test_customer_agent.py` | Done when: middleware boundary test is committed in `ae7cc36`.
 - [ ] 28 (G17): Add installed LangChain 1.x `ToolCallLimitMiddleware(tool_name="request_refund", thread_limit=2)`. | Files: `copilot/customer_agent.py`, tests | Done when: limit is scoped to the customer-prefixed chat thread.
 - [ ] 29 (A1–A12, G1–G10, G13–G18): Run full offline suite, check all prior features, review exact contracts, credentials, and supplied-input hashes. | Files: tests and specs | Done when: all tests pass offline and no later feature or dataset was changed; G8 remains superseded only for customer refunds by X2.
@@ -81,3 +81,4 @@
 | G15-a | 25–26 | `test_G15a_customer_message_limit_returns_429_after_configured_limit` |
 | G16-a | 25–26 | `test_G16a_five_failed_logins_lock_only_that_customer_id` |
 | G17-a | 27–28 | `test_G17a_refund_tool_is_limited_to_two_calls_per_customer_chat` |
+

@@ -2,6 +2,8 @@
 
 import os
 import secrets
+import time
+from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -290,7 +292,17 @@ def create_app(
     application.state.desk = desk
     application.state.search = search
     application.state.frontend_origin = frontend_origin
+    if max_messages is None:
+        try:
+            max_messages = int(os.environ.get("MAX_MESSAGES_PER_10_MIN", "20"))
+        except ValueError as exc:
+            raise ValueError("MAX_MESSAGES_PER_10_MIN must be a positive integer.") from exc
+    if max_messages <= 0:
+        raise ValueError("MAX_MESSAGES_PER_10_MIN must be a positive integer.")
     application.state.max_messages = max_messages
+    application.state.customer_message_times: dict[str, deque[float]] = defaultdict(deque)
+    application.state.login_failure_times: dict[str, deque[float]] = defaultdict(deque)
+    application.state.customer_locked_until: dict[str, float] = {}
     if model is not None:
         _build_resources(application, model)
 
@@ -299,6 +311,17 @@ def create_app(
         """Issue a random token only for a valid supplied customer record."""
         from copilot.customer_agent import check_login
 
+        now = time.monotonic()
+        locked_until = application.state.customer_locked_until.get(request.customer_id, 0.0)
+        if now < locked_until:
+            log_event(
+                application.state.log_path, "rate_limited", level="WARNING",
+                customer_id=request.customer_id,
+            )
+            raise HTTPException(status_code=429, detail="Too many failed attempts. Try again later.")
+        failures = application.state.login_failure_times[request.customer_id]
+        while failures and failures[0] <= now - 600:
+            failures.popleft()
         valid = check_login(application.state.customers, request.customer_id, request.last4)
         log_event(
             application.state.log_path,
@@ -308,7 +331,11 @@ def create_app(
             ok=valid,
         )
         if not valid:
+            failures.append(now)
+            if len(failures) >= 5:
+                application.state.customer_locked_until[request.customer_id] = now + 600
             raise HTTPException(status_code=401, detail="Wrong customer ID or digits.")
+        application.state.login_failure_times.pop(request.customer_id, None)
         token = secrets.token_urlsafe(32)
         application.state.customer_tokens[token] = request.customer_id
         customer = application.state.customers[request.customer_id]
@@ -338,6 +365,20 @@ def create_app(
     ) -> CustomerChatResponse:
         """Run an authenticated customer's turn and handle explicit handover first."""
         customer_id = _customer_id_for_token(application, authorization)
+        now = time.monotonic()
+        message_times = application.state.customer_message_times[customer_id]
+        while message_times and message_times[0] <= now - 600:
+            message_times.popleft()
+        if len(message_times) >= application.state.max_messages:
+            log_event(
+                application.state.log_path, "rate_limited", level="WARNING",
+                customer_id=customer_id,
+            )
+            raise HTTPException(
+                status_code=429,
+                detail="You have sent too many messages. Please wait a little and try again.",
+            )
+        message_times.append(now)
         if application.state.customer_agent is None:
             raise HTTPException(status_code=503, detail="Customer support is unavailable right now.")
         result_ticket: dict[str, str] | None = None
