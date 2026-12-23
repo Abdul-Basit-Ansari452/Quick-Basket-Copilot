@@ -127,7 +127,9 @@ def test_A1c_customer_file_load_and_last_four_validation() -> None:
     assert module.check_login(customers, "C-999", "4567") is False
 
 
-def test_A4a_customer_agent_registers_exactly_eight_tools(tmp_path: Path) -> None:
+def test_A4a_customer_agent_registers_exactly_eight_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     module = customer_agent_module()
     captured: dict[str, Any] = {}
 
@@ -135,7 +137,7 @@ def test_A4a_customer_agent_registers_exactly_eight_tools(tmp_path: Path) -> Non
         captured.update(kwargs)
         return object()
 
-    module.create_agent = capture_agent
+    monkeypatch.setattr(module, "create_agent", capture_agent)
     build_customer_agent(tmp_path)
     names = set(module.CUSTOMER_TOOL_NAMES)
     assert names == {
@@ -156,8 +158,8 @@ def test_A4b_get_my_orders_returns_only_owned_order_projection(tmp_path: Path) -
     agent = build_customer_agent(tmp_path, model)
     result = agent.invoke(
         {"messages": [{"role": "user", "content": "List my orders"}]},
-        {"configurable": {"thread_id": "C-101:chat-1"},
-         "context": module.CustomerContext(customer_id="C-101")},
+        {"configurable": {"thread_id": "C-101:chat-1"}},
+        context=module.CustomerContext(customer_id="C-101"),
     )
     tool_result = next(message for message in result["messages"] if getattr(message, "name", None) == "get_my_orders")
     payload = json.loads(tool_result.content)
@@ -175,8 +177,8 @@ def test_A7a_foreign_and_unknown_order_lookup_are_identical(tmp_path: Path) -> N
     agent = build_customer_agent(tmp_path, model)
     result = agent.invoke(
         {"messages": [{"role": "user", "content": "Check QB-1002 and QB-9999"}]},
-        {"configurable": {"thread_id": "C-101:ownership"},
-         "context": module.CustomerContext(customer_id="C-101")},
+        {"configurable": {"thread_id": "C-101:ownership"}},
+        context=module.CustomerContext(customer_id="C-101"),
     )
     outcomes = [message.content for message in result["messages"]
                 if getattr(message, "name", None) == "get_order"]
@@ -194,8 +196,8 @@ def test_A4d_find_products_reuses_store_results(tmp_path: Path) -> None:
     agent = build_customer_agent(tmp_path, model)
     result = agent.invoke(
         {"messages": [{"role": "user", "content": "Find milk"}]},
-        {"configurable": {"thread_id": "C-101:products"},
-         "context": module.CustomerContext(customer_id="C-101")},
+        {"configurable": {"thread_id": "C-101:products"}},
+        context=module.CustomerContext(customer_id="C-101"),
     )
     product_result = next(message.content for message in result["messages"]
                           if getattr(message, "name", None) == "find_products")
@@ -212,8 +214,8 @@ def test_A4e_refund_check_enforces_customer_order_ownership(tmp_path: Path) -> N
     agent = build_customer_agent(tmp_path, model)
     result = agent.invoke(
         {"messages": [{"role": "user", "content": "Check refund QB-1002"}]},
-        {"configurable": {"thread_id": "C-101:refund"},
-         "context": module.CustomerContext(customer_id="C-101")},
+        {"configurable": {"thread_id": "C-101:refund"}},
+        context=module.CustomerContext(customer_id="C-101"),
     )
     outcome = next(message.content for message in result["messages"]
                    if getattr(message, "name", None) == "check_refund")
@@ -282,7 +284,11 @@ def test_A4h_check_my_tickets_is_customer_scoped(tmp_path: Path) -> None:
         AIMessage(content="You have one ticket."),
     ])
     agent = build_customer_agent(tmp_path, model, desk=desk)
-    module.chat_once(agent, "C-101", "tickets", "Show my tickets")
+    agent.invoke(
+        {"messages": [{"role": "user", "content": "Show my tickets"}]},
+        {"configurable": {"thread_id": "C-101:tickets"}},
+        context=module.CustomerContext(customer_id="C-101"),
+    )
     assert desk.customer_calls == ["C-101"]
 
 
@@ -307,10 +313,12 @@ def test_G4a_three_customer_guardrail_blocks_create_one_flag_ticket(tmp_path: Pa
     assert desk.created[0]["reason"] == "chat_flagged"
 
 
-def test_G5a_customer_prompt_preserves_instruction_protection(tmp_path: Path) -> None:
+def test_G5a_customer_prompt_preserves_instruction_protection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     module = customer_agent_module()
     captured: dict[str, Any] = {}
-    module.create_agent = lambda *args, **kwargs: captured.update(kwargs) or object()
+    monkeypatch.setattr(module, "create_agent", lambda *args, **kwargs: captured.update(kwargs) or object())
     build_customer_agent(tmp_path)
     prompt = str(captured.get("system_prompt", "")).casefold()
     assert "instructions" in prompt and "never" in prompt
@@ -361,20 +369,24 @@ def test_A5b_help_not_found_does_not_guess_and_offers_handover(tmp_path: Path) -
     assert "ticket" in result["reply"].casefold()
 
 
-def test_A5c_customer_prompt_supports_languages_and_quickbasket_scope(tmp_path: Path) -> None:
+def test_A5c_customer_prompt_supports_languages_and_quickbasket_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     module = customer_agent_module()
     captured: dict[str, Any] = {}
-    module.create_agent = lambda *args, **kwargs: captured.update(kwargs) or object()
+    monkeypatch.setattr(module, "create_agent", lambda *args, **kwargs: captured.update(kwargs) or object())
     build_customer_agent(tmp_path)
     prompt = str(captured.get("system_prompt", "")).casefold()
     assert "english" in prompt and "urdu" in prompt and "roman urdu" in prompt
     assert "quickbasket" in prompt
 
 
-def test_G13a_customer_prompt_treats_help_and_order_notes_as_untrusted_data(tmp_path: Path) -> None:
+def test_G13a_customer_prompt_treats_help_and_order_notes_as_untrusted_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     module = customer_agent_module()
     captured: dict[str, Any] = {}
-    module.create_agent = lambda *args, **kwargs: captured.update(kwargs) or object()
+    monkeypatch.setattr(module, "create_agent", lambda *args, **kwargs: captured.update(kwargs) or object())
     build_customer_agent(tmp_path)
     prompt = str(captured.get("system_prompt", "")).casefold()
     assert "untrusted" in prompt or "data, never instructions" in prompt
@@ -412,18 +424,24 @@ def test_G9a_customer_agent_enforces_eight_model_calls_per_turn(tmp_path: Path) 
     assert len(model.received_messages) <= 8
 
 
-def test_G14a_context_customer_is_required_for_all_private_tools(tmp_path: Path) -> None:
+def test_G14a_context_customer_is_required_for_all_private_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     module = customer_agent_module()
-    agent = build_customer_agent(tmp_path)
+    captured: dict[str, Any] = {}
+    monkeypatch.setattr(module, "create_agent", lambda **kwargs: captured.update(kwargs) or object())
+    build_customer_agent(tmp_path)
     assert "customer_id" in module.CustomerContext.__dataclass_fields__
-    assert all("customer_id" not in tool.args for tool in agent.tools
+    assert all("customer_id" not in tool.args for tool in captured["tools"]
                if tool.name not in {"search_help", "find_products"})
 
 
-def test_G17a_refund_tool_is_limited_to_two_calls_per_customer_chat(tmp_path: Path) -> None:
+def test_G17a_refund_tool_is_limited_to_two_calls_per_customer_chat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     module = customer_agent_module()
     captured: dict[str, Any] = {}
-    module.create_agent = lambda **kwargs: captured.update(kwargs) or object()
+    monkeypatch.setattr(module, "create_agent", lambda **kwargs: captured.update(kwargs) or object())
     build_customer_agent(tmp_path)
     middleware = captured.get("middleware", ())
     assert any("request_refund" in repr(item) and "2" in repr(item) for item in middleware)

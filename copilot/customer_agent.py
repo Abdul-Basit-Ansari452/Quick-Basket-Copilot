@@ -9,6 +9,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from langchain.agents import create_agent
+from langchain.tools import ToolRuntime, tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+from copilot.store import normalize_order_id
+from copilot.triage import triage_message
+
+
+CUSTOMER_TOOL_NAMES = [
+    "search_help", "get_my_orders", "get_order", "find_products",
+    "check_refund", "request_refund", "create_ticket", "check_my_tickets",
+]
+
 
 @dataclass(frozen=True)
 class CustomerContext:
@@ -33,3 +46,183 @@ def check_login(
     phone_digits = re.sub(r"\D", "", str(customer.get("phone", "")))
     expected = phone_digits[-4:]
     return len(expected) == 4 and hmac.compare_digest(expected, last4)
+
+
+def _json(value: Any) -> str:
+    """Serialize tool results as the JSON-string contract requires."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _owned_order_id(
+    customers: dict[str, dict[str, Any]], customer_id: str, requested_id: str,
+) -> str | None:
+    """Return a canonical order ID only when it belongs to the context customer."""
+    canonical = normalize_order_id(requested_id)
+    if canonical is None:
+        return None
+    owned = {
+        normalize_order_id(str(order_id))
+        for order_id in customers.get(customer_id, {}).get("order_ids", [])
+    }
+    return canonical if canonical in owned else None
+
+
+def _create_customer_ticket(
+    *, model: Any, desk: Any, customer_id: str, reason: str, summary: str,
+    order_id: str | None = None,
+) -> dict[str, Any]:
+    """Triage a handover and use the injected Feature 6 desk contract."""
+    safe_summary = " ".join(summary.split())[:200] or "Customer support request"
+    category = "other"
+    priority: str | None = None
+    triaged_order_id = order_id
+    try:
+        triage = triage_message(safe_summary, model)
+        category = triage.category
+        priority = triage.priority
+        triaged_order_id = triage.order_id or order_id
+        safe_summary = triage.summary or safe_summary
+    except Exception:
+        # The technical contract requires preserving the handover on triage failure.
+        pass
+    return desk.create(
+        customer_id=customer_id,
+        reason=reason,
+        summary=safe_summary,
+        category=category,
+        priority=priority,
+        order_id=triaged_order_id,
+        chat_summary=safe_summary,
+    )
+
+
+def _customer_tools(
+    model: Any,
+    store: Any,
+    desk: Any,
+    search: Any,
+    customers: dict[str, dict[str, Any]],
+) -> list[Any]:
+    """Bind all eight exact customer tools to session context and injected services."""
+
+    @tool
+    def search_help(query: str, runtime: ToolRuntime[CustomerContext]) -> str:
+        """Search the supplied QuickBasket help center for sourced policy answers."""
+        del runtime
+        return _json(search.search(query))
+
+    @tool
+    def get_my_orders(runtime: ToolRuntime[CustomerContext]) -> str:
+        """List only the authenticated customer's own order summaries."""
+        customer_id = runtime.context.customer_id
+        orders: list[dict[str, Any]] = []
+        for order_id in customers.get(customer_id, {}).get("order_ids", []):
+            order = store.get_order(str(order_id))
+            if order is None:
+                continue
+            orders.append({key: order[key] for key in ("order_id", "placed_on", "status", "total")})
+        return _json(orders)
+
+    @tool
+    def get_order(order_id: str, runtime: ToolRuntime[CustomerContext]) -> str:
+        """Look up one order only when it belongs to the authenticated customer."""
+        customer_id = runtime.context.customer_id
+        canonical = _owned_order_id(customers, customer_id, order_id)
+        order = store.get_order(canonical) if canonical is not None else None
+        # Keep this indistinguishable for foreign and absent IDs (A7). The
+        # contract's X is a literal placeholder so the request cannot leak.
+        return _json(order) if order is not None else "No order found with ID X."
+
+    @tool
+    def find_products(query: str, runtime: ToolRuntime[CustomerContext]) -> str:
+        """Search the existing QuickBasket product catalogue."""
+        del runtime
+        return _json(store.find_products(query))
+
+    @tool
+    def check_refund(
+        order_id: str, sku: str, reason: str, runtime: ToolRuntime[CustomerContext],
+    ) -> str:
+        """Check refund eligibility for an item in the customer's own order."""
+        customer_id = runtime.context.customer_id
+        canonical = _owned_order_id(customers, customer_id, order_id)
+        if canonical is None:
+            return _json({"eligible": False, "amount": 0, "message": "Order not found."})
+        return _json(store.check_refund(canonical, sku, reason))
+
+    @tool
+    def request_refund(
+        order_id: str, sku: str, reason: str, runtime: ToolRuntime[CustomerContext],
+    ) -> str:
+        """Request a customer refund, auto-paying eligible small refunds only."""
+        customer_id = runtime.context.customer_id
+        canonical = _owned_order_id(customers, customer_id, order_id)
+        if canonical is None:
+            return _json({"result": "refused", "message": "Order not found."})
+        decision = store.check_refund(canonical, sku, reason)
+        if not decision.get("eligible"):
+            return _json({"result": "refused", "message": str(decision.get("message", "Refund not eligible."))})
+        amount = decision.get("amount", 0)
+        if amount <= 1000:
+            payment = store.issue_refund(canonical, sku, reason)
+            if not payment.get("ok"):
+                return _json({"result": "refused", "message": str(payment.get("error", "Refund not eligible."))})
+            return _json({"result": "paid", "refund_id": payment["refund_id"], "amount": payment["amount"]})
+        ticket = _create_customer_ticket(
+            model=model,
+            desk=desk,
+            customer_id=customer_id,
+            reason="refund_review",
+            summary=f"Refund review for order {canonical}, item {sku}: {reason}",
+            order_id=canonical,
+        )
+        if not ticket.get("ok"):
+            return _json({"result": "refused", "message": "The refund review ticket could not be created."})
+        return _json({"result": "ticket", "ticket_id": ticket["ticket_id"],
+                      "status": ticket["status"], "amount": amount})
+
+    @tool
+    def create_ticket(
+        summary: str, reason: str, runtime: ToolRuntime[CustomerContext], order_id: str | None = None,
+    ) -> str:
+        """Hand a supported customer problem to the Feature 6 staff desk."""
+        if reason not in {"not_found", "asked_for_human", "safety", "legal"}:
+            return _json({"ok": False, "error": "Ticket reason is not allowed."})
+        customer_id = runtime.context.customer_id
+        canonical = _owned_order_id(customers, customer_id, order_id) if order_id else None
+        result = _create_customer_ticket(
+            model=model,
+            desk=desk,
+            customer_id=customer_id,
+            reason=reason,
+            summary=summary,
+            order_id=canonical,
+        )
+        return _json(result)
+
+    @tool
+    def check_my_tickets(runtime: ToolRuntime[CustomerContext]) -> str:
+        """List ticket records from the desk for the authenticated customer only."""
+        return _json(desk.for_customer(runtime.context.customer_id))
+
+    return [search_help, get_my_orders, get_order, find_products, check_refund,
+            request_refund, create_ticket, check_my_tickets]
+
+
+def build_customer_agent(
+    model: Any,
+    store: Any,
+    desk: Any,
+    search: Any,
+    customers: dict[str, dict[str, Any]],
+    checkpointer: Any = None,
+    log_path: str | Path = "logs/copilot.jsonl",
+) -> Any:
+    """Create the customer tool agent with injected services and context schema."""
+    del log_path
+    return create_agent(
+        model=model,
+        tools=_customer_tools(model, store, desk, search, customers),
+        context_schema=CustomerContext,
+        checkpointer=checkpointer if checkpointer is not None else InMemorySaver(),
+    )
