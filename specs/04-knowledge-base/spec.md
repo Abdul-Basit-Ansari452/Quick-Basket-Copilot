@@ -42,6 +42,7 @@ Make the supplied QuickBasket help center searchable so later customer-support a
 - **K4-a:** Given a pre-provisioned Pinecone index has dimension 1536 and metric `cosine`, when a rebuild stores chunks, then vectors and source metadata are written to the configured index and `PINECONE_NAMESPACE`, with no Qdrant/local-folder path used.
 - **K4-b:** Given the configured Pinecone index is missing or has an incompatible dimension or metric, when indexing or search validates the index, then a clear configuration/index error is returned and no vector operation is reported as successful.
 - **K5-a:** Given the same help corpus is rebuilt twice, when both rebuilds complete, then both report identical page/chunk counts and the namespace contains one current vector per chunk without duplicate or stale help vectors.
+- **K5-b:** Given `rebuild-index` completes, when the command reports its result, then it prints the number of loaded pages and stored chunks.
 - **K6-a:** Given a query has at least three eligible matches, when it is searched, then `search()` returns at most three results sorted by descending score, each containing `text`, `source`, `file`, and `score`.
 - **K7-a:** Given the best match score is below `MIN_SCORE`, when it is searched, then the result is exactly the not-found shape (`found` false, empty `results`, no retrieval error); a score equal to `MIN_SCORE` remains eligible.
 - **K8-a:** Given Pinecone lookup raises an exception or the configured index is unreachable, when `HelpSearch.search()` runs, then it returns a clear error result without raising to the caller or including credentials/raw connection data.
@@ -86,6 +87,7 @@ Make the supplied QuickBasket help center searchable so later customer-support a
 | K4-a | `test_K4a_indexes_vectors_in_configured_pinecone_namespace_with_cosine_contract` |
 | K4-b | `test_K4b_rejects_missing_or_incompatible_pinecone_index` |
 | K5-a | `test_K5a_repeated_rebuild_replaces_namespace_without_duplicates` |
+| K5-b | `test_K5b_rebuild_index_command_reports_page_and_chunk_counts` |
 | K6-a | `test_K6a_search_returns_three_best_results_with_sources_and_scores` |
 | K7-a | `test_K7a_min_score_boundary_returns_not_found_below_and_match_at_cutoff` |
 | K8-a | `test_K8a_pinecone_failure_returns_clear_safe_error_without_crashing` |

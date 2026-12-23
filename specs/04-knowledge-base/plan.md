@@ -82,6 +82,7 @@ The P1 dependency criterion is verified by inspecting the manifest and lock reso
 | `test_K4a_indexes_vectors_in_configured_pinecone_namespace_with_cosine_contract` | K4-a | Fake index metadata, dimension, cosine metric, namespace, and stored chunk metadata. |
 | `test_K4b_rejects_missing_or_incompatible_pinecone_index` | K4-b | Missing index, wrong dimension, and wrong metric fail clearly without a false success result. |
 | `test_K5a_repeated_rebuild_replaces_namespace_without_duplicates` | K5-a | Run rebuild twice against fake Pinecone and compare counts and stored IDs/content. |
+| `test_K5b_rebuild_index_command_reports_page_and_chunk_counts` | K5-b | Mock configured factories and assert the CLI prints actual returned page/chunk counts. |
 | `test_K6a_search_returns_three_best_results_with_sources_and_scores` | K6-a | Rank ordering, output shape, and top-three cap. |
 | `test_K7a_min_score_boundary_returns_not_found_below_and_match_at_cutoff` | K7-a | Below-cutoff result is empty/not found; equal-to-cutoff match is retained. |
 | `test_K8a_pinecone_failure_returns_clear_safe_error_without_crashing` | K8-a | SDK exception is converted to an error result with no exception text/credential exposure. |

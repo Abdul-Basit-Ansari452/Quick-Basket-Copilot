@@ -22,7 +22,7 @@
 - [x] 14 (K6, K7): Implement `HelpSearch.search(query)` ranking, projection, namespace query, and cutoff. | Files: `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: focused tests pass for help-only source identities, source citations, descending top-three results, below-cutoff not-found, and exact-cutoff inclusion.
 - [x] 15 (K8): Add RED tests for unavailable index and safe retrieval failure output. | Files: `tests/test_knowledge.py` | Done when: offline SDK failure and missing-help-folder cases were added in RED commit `4f18420`.
 - [x] 16 (K8): Implement safe retrieval failure conversion. | Files: `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: K8 tests pass for Pinecone exceptions, missing folder, and unavailable index without leaking provider details.
-- [ ] 17 (K5, E1): Add `rebuild-index` CLI wiring and offline E1 contract coverage for the 20 unchanged cases. | Files: `copilot/cli.py`, `tests/test_knowledge.py` | Done when: CLI reports counts and fake evaluation makes no external calls or data changes.
+- [ ] 17 (K5-b, E1): Add `rebuild-index` CLI wiring and offline E1 contract coverage for the 20 unchanged cases. | Files: `copilot/cli.py`, `tests/test_knowledge.py` | Done when: CLI reports actual counts and fake evaluation makes no external calls or data changes.
 - [ ] 18 (K1–K8, E1, S7): Run the full offline suite, verify Phase 1 regression, compare supplied-input hash, document the manual Pinecone prerequisite and E1 gate. | Files: tests and specs | Done when: every K criterion has passing offline coverage and no live score is fabricated.
 - [ ] Final: Review the changes and set status to Checked only after implementation-time verification. | Files: `spec.md`, `plan.md`, `tasks.md` | Done when: checklist reflects verified state and E1 remains explicitly unreported until authorized.
 
@@ -41,6 +41,7 @@
 | K4-a | 9–10 | `test_K4a_indexes_vectors_in_configured_pinecone_namespace_with_cosine_contract` |
 | K4-b | 9–10 | `test_K4b_rejects_missing_or_incompatible_pinecone_index` |
 | K5-a | 11–12 | `test_K5a_repeated_rebuild_replaces_namespace_without_duplicates` |
+| K5-b | 17 | `test_K5b_rebuild_index_command_reports_page_and_chunk_counts` |
 | K6-a | 13–14 | `test_K6a_search_returns_three_best_results_with_sources_and_scores` |
 | K7-a | 13–14 | `test_K7a_min_score_boundary_returns_not_found_below_and_match_at_cutoff` |
 | K8-a | 15–16 | `test_K8a_pinecone_failure_returns_clear_safe_error_without_crashing` |
