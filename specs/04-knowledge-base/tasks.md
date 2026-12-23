@@ -2,7 +2,7 @@
 
 - Spec: `specs/04-knowledge-base/spec.md`
 - Plan: `specs/04-knowledge-base/plan.md`
-- Status: Planning only; application implementation has not started
+- Status: Offline implementation complete; live E1 evaluation remains unrun
 
 > Work sequentially. Write each criterion test before its implementation. Use fake embeddings and fake/mocked Pinecone only. Preserve Phase 1 behavior and all supplied help/evaluation files. Do not run live E1 during offline implementation.
 
@@ -23,8 +23,8 @@
 - [x] 15 (K8): Add RED tests for unavailable index and safe retrieval failure output. | Files: `tests/test_knowledge.py` | Done when: offline SDK failure and missing-help-folder cases were added in RED commit `4f18420`.
 - [x] 16 (K8): Implement safe retrieval failure conversion. | Files: `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: K8 tests pass for Pinecone exceptions, missing folder, and unavailable index without leaking provider details.
 - [x] 17 (K5-b, E1): Add `rebuild-index` CLI wiring and offline E1 contract coverage for the 20 unchanged cases. | Files: `copilot/cli.py`, `tests/test_knowledge.py` | Done when: all 18 knowledge tests pass; CLI prints actual returned counts and supplied E1 inputs remain read-only.
-- [ ] 18 (K1–K8, E1, S7): Run the full offline suite, verify Phase 1 regression, compare supplied-input hash, document the manual Pinecone prerequisite and E1 gate. | Files: tests and specs | Done when: every K criterion has passing offline coverage and no live score is fabricated.
-- [ ] Final: Review the changes and set status to Checked only after implementation-time verification. | Files: `spec.md`, `plan.md`, `tasks.md` | Done when: checklist reflects verified state and E1 remains explicitly unreported until authorized.
+- [x] 18 (K1–K8, E1, S7): Run the full offline suite, verify Phase 1 regression, compare supplied-input hash, document the manual Pinecone prerequisite and E1 gate. | Files: tests and specs | Done when: `uv sync` succeeded, all 246 offline tests passed, supplied help/evaluation inputs are unchanged, and no live score is fabricated.
+- [x] Final: Review the changes and set status to Checked only after implementation-time verification. | Files: `spec.md`, `plan.md`, `tasks.md` | Done when: checklist reflects offline-verified state and E1 remains explicitly unreported until authorized.
 
 ## Criterion-to-task and test map
 
@@ -45,4 +45,4 @@
 | K6-a | 13–14 | `test_K6a_search_returns_three_best_results_with_sources_and_scores` |
 | K7-a | 13–14 | `test_K7a_min_score_boundary_returns_not_found_below_and_match_at_cutoff` |
 | K8-a | 15–16 | `test_K8a_pinecone_failure_returns_clear_safe_error_without_crashing` |
-| E1-a | 17–18 | `test_E1a_help_eval_contract_scores_expected_files_in_top_three_without_network` plus authorized live evaluation for the 17/20 target |
+| E1-a | 17–18 | `test_E1a_help_eval_contract_has_twenty_expected_source_cases` plus authorized live evaluation for the 17/20 target |

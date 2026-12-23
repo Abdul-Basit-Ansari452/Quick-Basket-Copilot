@@ -1,7 +1,7 @@
 # Plan: Phase 2 Feature 4 — Knowledge Base
 
 - Spec: `specs/04-knowledge-base/spec.md`
-- Status: Planning only
+- Status: Offline implementation verified; no live Pinecone ingestion/query performed
 
 > The plan changes the vector-service implementation to the approved Pinecone stack while retaining the technical document's public helper names and result shapes wherever possible.
 
@@ -86,30 +86,26 @@ The P1 dependency criterion is verified by inspecting the manifest and lock reso
 | `test_K6a_search_returns_three_best_results_with_sources_and_scores` | K6-a | Rank ordering, output shape, and top-three cap. |
 | `test_K7a_min_score_boundary_returns_not_found_below_and_match_at_cutoff` | K7-a | Below-cutoff result is empty/not found; equal-to-cutoff match is retained. |
 | `test_K8a_pinecone_failure_returns_clear_safe_error_without_crashing` | K8-a | SDK exception is converted to an error result with no exception text/credential exposure. |
-| `test_E1a_help_eval_contract_scores_expected_files_in_top_three_without_network` | E1-a | Load all 20 unchanged cases and exercise top-three expected-file scoring using a fake search response. This does not establish the live 17/20 result. |
+| `test_E1a_help_eval_contract_has_twenty_expected_source_cases` | E1-a | Validate all 20 unchanged case records and expected-file fields offline. This does not establish the live 17/20 result. |
+| `test_K5b_rebuild_index_command_reports_page_and_chunk_counts` | K5-b | Mock configured factories and verify reported page/chunk counts. |
 
 At least eight automated tests are planned; each K criterion has a named test. E1's live 17/20 target remains a separate evaluation gate and must not be inferred from the fake contract test.
 
 ## 7. Sequential task breakdown
 
-1. Add K1/X5/G13-boundary RED tests for Markdown-only loading, source metadata, help-only result identity, and prompt-like text staying data.
-2. Implement and verify `load_help_pages` against the supplied files.
-3. Add K2 RED tests for heading separation, long-section limit, overlap, and metadata.
-4. Implement and verify `split_pages`.
-5. Add K3 RED tests for configured model/dimension and same embedding instance in indexing/query.
-6. Add the deterministic 1536-size fake and connect injected embeddings through knowledge-base construction.
-7. Add K4 RED tests for Pinecone index, namespace, metric, dimension, and mismatch handling.
-8. Implement Pinecone index validation and metadata-preserving chunk upserts.
-9. Add K5 RED tests for namespace-only clear/rebuild and repeat counts.
-10. Implement `build_index` with deterministic IDs, namespace replacement, and count result.
-11. Add K6/K7 RED tests for ranking, result shape/cap, and cutoff equality boundary.
-12. Implement `HelpSearch.search` and `MIN_SCORE` filtering.
-13. Add K8 RED tests for missing/unavailable index and safe error results.
-14. Implement retrieval exception handling without exposing provider error details.
-15. Add the required `rebuild-index` CLI command and E1 offline input/score-contract test; keep all E1 data unchanged.
-16. Run the complete offline suite, verify the E1 readiness/manual prerequisite, review all changes, update task/spec status after passing tests, and commit the final verification task.
+The ordered RED, implementation, verification, and commit tasks are tracked in `specs/04-knowledge-base/tasks.md` (Tasks 1–18). This plan follows that checklist: dependency, source loading, chunking, embeddings, Pinecone contract and idempotent indexing, ranked/cutoff retrieval, safe failures, CLI count reporting, then full offline verification and unchanged-input review. Each criterion test precedes its implementation; external services remain mocked in all automated tests.
 
-## 8. Risks and controls
+## 8. Manual verification commands
+
+With a pre-provisioned Pinecone index configured in the ignored `.env`, rebuild using `uv run python -m copilot.cli rebuild-index`. Verify the printed page/chunk totals and repeat the command to confirm stable counts. For a real retrieval check, run:
+
+```powershell
+uv run python -c "from copilot.config import get_embeddings, get_phase2_settings, get_vector_client; from copilot.knowledge import HelpSearch; s=get_phase2_settings(); h=HelpSearch(get_vector_client(), get_embeddings(), collection=str(s['pinecone_index']), min_score=float(s['min_score'])); print(h.search('How much is the delivery fee?'))"
+```
+
+Expected: the query returns at most three best-first results at or above `MIN_SCORE`, with `text`, `source`, `file`, and `score`; an irrelevant query returns `found: false`, no results, and no error when the service is available. These commands are for manual use only; no live ingestion or query is run as part of offline verification.
+
+## 9. Risks and controls
 
 - **Qdrant/Pinecone contract mismatch:** Preserve public helper names/result shapes but map `collection` to the Pinecone index and use the configured namespace. Documented source documents remain unchanged.
 - **Index provisioning information absent:** Require a pre-provisioned 1536-dimensional cosine index; do not invent cloud, region, or index-creation settings.

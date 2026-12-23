@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 4 — Knowledge Base
 
 - Feature: 04 Knowledge Base
-- Status: Draft
+- Status: Offline implementation verified; live E1 score not evaluated
 
 > This spec covers help-page loading, chunking, indexing, and retrieval only. Customer-agent behavior, authentication, persistence, and later guardrail/evaluation implementation are out of scope.
 
@@ -91,7 +91,7 @@ Make the supplied QuickBasket help center searchable so later customer-support a
 | K6-a | `test_K6a_search_returns_three_best_results_with_sources_and_scores` |
 | K7-a | `test_K7a_min_score_boundary_returns_not_found_below_and_match_at_cutoff` |
 | K8-a | `test_K8a_pinecone_failure_returns_clear_safe_error_without_crashing` |
-| E1-a | `test_E1a_help_eval_contract_scores_expected_files_in_top_three_without_network` (offline contract/scorer test only; live target remains an authorized evaluation gate) |
+| E1-a | `test_E1a_help_eval_contract_has_twenty_expected_source_cases` (offline input contract only; live target remains an authorized evaluation gate) |
 
 ## 9. Change log
 

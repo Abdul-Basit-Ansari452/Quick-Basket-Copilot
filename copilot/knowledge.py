@@ -140,8 +140,7 @@ def build_index(
     _validate_index(client, index, collection)
     pages = load_help_pages(folder)
     chunks = split_pages(pages)
-
-    index.delete(delete_all=True, namespace=namespace)
+    records: list[dict[str, Any]] = []
     if chunks:
         vectors = embeddings.embed_documents([chunk.page_content for chunk in chunks])
         if len(vectors) != len(chunks) or any(len(vector) != 1536 for vector in vectors):
@@ -157,6 +156,8 @@ def build_index(
             }
             for chunk, vector in zip(chunks, vectors, strict=True)
         ]
+    index.delete(delete_all=True, namespace=namespace)
+    if records:
         index.upsert(vectors=records, namespace=namespace)
     return {"pages": len(pages), "chunks": len(chunks)}
 
