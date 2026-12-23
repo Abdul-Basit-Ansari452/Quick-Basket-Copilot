@@ -27,7 +27,7 @@ from copilot.customer_agent import (
     load_customers,
 )
 from copilot.logs import log_event, summarize_logs
-from copilot.safety import mask_pii
+from copilot.safety import check_input, mask_pii
 from copilot.store import Store
 
 
@@ -382,7 +382,9 @@ def create_app(
         if application.state.customer_agent is None:
             raise HTTPException(status_code=503, detail="Customer support is unavailable right now.")
         result_ticket: dict[str, str] | None = None
-        handover_reason = detect_handover(request.message)
+        handover_reason = (
+            None if check_input(request.message) is not None else detect_handover(request.message)
+        )
         if handover_reason is not None:
             if application.state.desk is None:
                 raise HTTPException(status_code=503, detail="Customer support is unavailable right now.")

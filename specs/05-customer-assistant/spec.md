@@ -142,6 +142,7 @@ Keep existing staff routes (`/chat`, `/approve`, `/approvals`, `/tickets`, `/ref
 | A4-g/G14 | `test_G14b_ticket_triage_cannot_attach_foreign_order_or_lower_t4_priority` |
 | A4-h | `test_A4h_check_my_tickets_is_customer_scoped` |
 | G1–G3-a | `test_G1_G3a_customer_blocked_inputs_never_reach_model` |
+| G1–G3/A9 | `test_G1a_api_blocked_message_cannot_create_handover_ticket` |
 | G4-a | `test_G4a_three_customer_guardrail_blocks_create_one_flag_ticket` |
 | G5-a | `test_G5a_customer_prompt_preserves_instruction_protection` |
 | G6-a | `test_G6a_customer_prompt_leak_output_is_refused` |
