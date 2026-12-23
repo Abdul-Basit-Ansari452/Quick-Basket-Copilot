@@ -846,10 +846,14 @@ def test_T11b_staff_detail_reply_and_status_commands_follow_t3(
     cli = importlib.import_module("copilot.cli")
     monkeypatch.setattr(cli, "TicketDesk", lambda *args, **kwargs: desk, raising=False)
 
+    cli.main(["staff", "tickets"])
+    assert created["ticket_id"] in capsys.readouterr().out
     cli.main(["staff", "ticket", created["ticket_id"]])
     assert "Staff reply test" in capsys.readouterr().out
     cli.main(["staff", "reply", created["ticket_id"], "Your rider is on the way"])
-    assert desk.get(created["ticket_id"])["status"] == "waiting_on_customer"
+    replied = desk.get(created["ticket_id"])
+    assert replied["status"] == "waiting_on_customer"
+    assert replied["staff_reply"] == "Your rider is on the way"
     cli.main(["staff", "status", created["ticket_id"], "resolved"])
     assert desk.get(created["ticket_id"])["status"] == "resolved"
 

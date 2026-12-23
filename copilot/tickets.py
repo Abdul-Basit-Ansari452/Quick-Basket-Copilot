@@ -239,6 +239,23 @@ class TicketDesk:
             return {"ok": False, "error": "Ticket status transition is not allowed."}
         return {"ok": True}
 
+    def reply(self, ticket_id: str, text: str) -> dict[str, Any]:
+        """Record a staff response and move a T3-eligible ticket to waiting."""
+        if not isinstance(text, str) or not text.strip():
+            return {"ok": False, "error": "A staff reply is required."}
+        try:
+            result = self._tickets.set_staff_reply(ticket_id, text.strip(), MOVES)
+        except SQLAlchemyError:
+            return {"ok": False, "error": "Staff reply could not be saved."}
+        if result == "missing":
+            return {"ok": False, "error": "Ticket was not found."}
+        if result == "forbidden":
+            return {
+                "ok": False,
+                "error": "Ticket cannot move to waiting_on_customer from its current status.",
+            }
+        return {"ok": True, "status": "waiting_on_customer"}
+
 
 def approve_refund_ticket(desk: TicketDesk, store: Any, ticket_id: str) -> dict[str, Any]:
     """Recheck Store rules and atomically save payment plus ticket resolution."""

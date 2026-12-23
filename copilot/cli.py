@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from copilot.agent import build_agent
 from copilot.logs import _private, summarize_logs
 from copilot.safety import mask_pii
 from copilot.store import Store
+from copilot.tickets import TicketDesk, approve_refund_ticket, reject_refund_ticket
 
 
 def _approval_decisions(interrupts: Any) -> dict[str, list[dict[str, str]]]:
@@ -108,13 +110,72 @@ def _triage(text: str) -> None:
     print(mask_pii(json.dumps(result.model_dump(), ensure_ascii=False)))
 
 
+def _staff_command(arguments: Sequence[str]) -> None:
+    """Run one trusted-local staff desk action against persistent records."""
+    parser = argparse.ArgumentParser(prog="quickbasket staff")
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("tickets", help="list active tickets")
+    detail = commands.add_parser("ticket", help="show one ticket")
+    detail.add_argument("ticket_id")
+    reply = commands.add_parser("reply", help="reply to a customer")
+    reply.add_argument("ticket_id")
+    reply.add_argument("message")
+    status = commands.add_parser("status", help="change ticket status")
+    status.add_argument("ticket_id")
+    status.add_argument("status")
+    approve = commands.add_parser("approve", help="approve an eligible refund ticket")
+    approve.add_argument("ticket_id")
+    reject = commands.add_parser("reject", help="reject a refund ticket with a reason")
+    reject.add_argument("ticket_id")
+    reject.add_argument("reason")
+
+    args = parser.parse_args(list(arguments))
+    desk = TicketDesk()
+    if args.action == "tickets":
+        rows = desk.open_tickets()
+        if not rows:
+            print("No active tickets.")
+        for row in rows:
+            _print_staff_ticket(row)
+        return
+    if args.action == "ticket":
+        record = desk.get(args.ticket_id)
+        if record is None:
+            print("Ticket was not found.")
+            return
+        _print_staff_ticket(record)
+        return
+    if args.action == "reply":
+        result = desk.reply(args.ticket_id, args.message)
+    elif args.action == "status":
+        result = desk.set_status(args.ticket_id, args.status)
+    elif args.action == "approve":
+        result = approve_refund_ticket(desk, Store(), args.ticket_id)
+    else:
+        result = reject_refund_ticket(desk, args.ticket_id, args.reason)
+
+    if result.get("ok"):
+        print(mask_pii(json.dumps(result, ensure_ascii=False, default=str)))
+    else:
+        print(mask_pii(str(result.get("error", "Staff action could not be completed."))))
+
+
+def _print_staff_ticket(record: dict[str, Any]) -> None:
+    """Print complete staff details with recursively masked string values."""
+    print(mask_pii(json.dumps(record, ensure_ascii=False, default=str)))
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Dispatch staff terminal commands."""
+    arguments = list(argv) if argv is not None else sys.argv[1:]
+    if arguments and arguments[0] == "staff":
+        _staff_command(arguments[1:])
+        return
     parser = argparse.ArgumentParser(prog="quickbasket")
     parser.add_argument("command", choices=["chat", "logs", "triage", "rebuild-index"])
     parser.add_argument("message", nargs="?")
     parser.add_argument("--last", type=int)
-    args = parser.parse_args(argv)
+    args = parser.parse_args(arguments)
     if args.last is not None and args.last < 1:
         parser.error("--last must be a positive integer")
     if args.command == "rebuild-index":

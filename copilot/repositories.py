@@ -161,6 +161,27 @@ class TicketRepository:
             ticket.updated_at = datetime.now(timezone.utc)
             return "updated"
 
+    def set_staff_reply(
+        self,
+        ticket_id: str,
+        text: str,
+        allowed_moves: dict[str, frozenset[str]],
+    ) -> str:
+        """Save a PII-masked staff reply and move the ticket to waiting on customer."""
+        from copilot.safety import mask_pii
+
+        with session_scope(self._session_factory) as session:
+            ticket = session.scalar(select(Ticket).where(Ticket.ticket_id == ticket_id))
+            if ticket is None:
+                return "missing"
+            next_status = "waiting_on_customer"
+            if next_status not in allowed_moves.get(ticket.status, frozenset()):
+                return "forbidden"
+            ticket.staff_reply = mask_pii(text)
+            ticket.status = next_status
+            ticket.updated_at = datetime.now(timezone.utc)
+            return "updated"
+
 
 class RefundRepository:
     """Queries and inserts for completed refund payments."""
