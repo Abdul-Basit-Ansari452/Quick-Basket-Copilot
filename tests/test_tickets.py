@@ -767,6 +767,38 @@ def test_T10b_customer_tickets_endpoint_returns_only_the_desk_projection(tmp_pat
     assert desk.customer_calls == ["C-101"]
 
 
+def test_T6a_staff_ticket_response_includes_persisted_triage_fields(
+    tmp_path: Path,
+) -> None:
+    db = _feature6_module("copilot.db")
+    tickets = _feature6_module("copilot.tickets")
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    db.Base.metadata.create_all(engine)
+    desk = tickets.TicketDesk(session_factory=sessionmaker(bind=engine, expire_on_commit=False))
+    created = _create_ticket(
+        desk, order_id="QB-1001", summary="Triage detail", language="roman_urdu",
+        needs_human=True,
+    )
+    from tests.test_customer_api import make_customer_app
+
+    with TestClient(make_customer_app(tmp_path, FakeChatModel(replies=[]), desk=desk)) as client:
+        response = client.get("/tickets")
+
+    assert response.status_code == 200
+    assert response.json()[0]["ticket_id"] == created["ticket_id"]
+    assert response.json()[0]["language"] == "roman_urdu"
+    assert response.json()[0]["needs_human"] is True
+    engine.dispose()
+
+
 def test_T11a_staff_queue_orders_active_tickets_by_urgency_then_age(ticket_stack: tuple[Any, Any, Any]) -> None:
     desk, _, engine = ticket_stack
     normal = _create_ticket(

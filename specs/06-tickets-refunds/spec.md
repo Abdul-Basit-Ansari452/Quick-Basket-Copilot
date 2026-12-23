@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 6 — Tickets and Refunds
 
 - Feature: Phase 2 Feature 6 — Tickets, handover and staff desk
-- Status: Implementation in progress; tasks 1–10 are complete, initial ORM schema/revision and core repositories are present, and no migration has been applied to Neon
+- Status: Implementation in progress; tasks 1–11 are complete, initial ORM schema/revision and core repositories are present, and no migration has been applied to Neon
 - Sources: `CLIENT-BRIEF-PHASE-2.md` T1–T13, `TECH-REQUIREMENTS-PHASE-2.md` sections 2–6, `specs/phase2-setup/`, and `specs/05-customer-assistant/`
 
 > The original Phase 2 client and technical documents remain unchanged. PostgreSQL/Neon and SQLAlchemy replace their SQLite persistence examples under the approved project stack.
@@ -154,7 +154,7 @@ Plan at least 20 deterministic named tests, one or more for each acceptance crit
 | T3-b | `test_T3b_forbidden_transitions_and_closed_status_are_unchanged` |
 | T4-a | `test_T4a_ticket_reason_floor_and_higher_triage_priority_are_kept` |
 | T5-a | `test_T5a_handover_phrases_ignore_case_and_extra_whitespace` |
-| T6-a | `test_T6a_customer_ticket_creation_uses_r19_r23_triage_contract` |
+| T6-a | `test_T6a_customer_ticket_creation_uses_r19_r23_triage_contract`, `test_T6a_staff_ticket_response_includes_persisted_triage_fields` |
 | T6-b | `test_T6b_triage_failure_keeps_ticket_with_nullable_triage_fields` |
 | T7-a | `test_T7a_duplicate_order_handover_adds_note_and_reuses_ticket` |
 | T7-b | `test_T7b_no_order_deduplication_is_customer_and_reason_scoped` |

@@ -17,7 +17,7 @@ from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
 
 from copilot.agent import build_api_agent
-from copilot.config import get_model
+from copilot.config import get_embeddings, get_model, get_phase2_settings, get_vector_client
 from copilot.customer_agent import (
     CustomerContext,
     _create_customer_ticket,
@@ -74,13 +74,15 @@ class ChatResponse(BaseModel):
 
 
 class TicketResponse(BaseModel):
-    """Existing in-memory support ticket record."""
+    """Staff ticket projection, including persisted triage metadata when present."""
 
     ticket_id: str
     summary: str
     category: str
     priority: str
     order_id: str | None
+    language: str | None = None
+    needs_human: bool | None = None
 
 
 class RefundResponse(BaseModel):
@@ -182,6 +184,22 @@ def _build_resources(application: FastAPI, model: Any) -> None:
         )
 
 
+def _build_default_customer_services(application: FastAPI) -> None:
+    """Construct configured Phase 2 ticket/search services only at app startup."""
+    from copilot.knowledge import HelpSearch
+    from copilot.tickets import TicketDesk
+
+    settings = get_phase2_settings()
+    application.state.desk = application.state.desk or TicketDesk()
+    if application.state.search is None:
+        application.state.search = HelpSearch(
+            get_vector_client(),
+            get_embeddings(),
+            collection=str(settings["pinecone_index"]),
+            min_score=float(settings["min_score"]),
+        )
+
+
 def _mask_value(value: Any) -> Any:
     """Mask personal data recursively in values projected from tool arguments."""
     if isinstance(value, str):
@@ -251,6 +269,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         if application.state.model is None:
+            if application.state.desk is None or application.state.search is None:
+                _build_default_customer_services(application)
             _build_resources(application, get_model())
         yield
 
@@ -560,16 +580,26 @@ def create_app(
 
     @application.get("/tickets", response_model=list[TicketResponse])
     def tickets() -> list[TicketResponse]:
-        """Return the app Store's existing tickets with summaries privacy-masked."""
+        """Return existing staff tickets with privacy-masked summaries."""
+        records = (
+            application.state.desk.list_tickets()
+            if application.state.desk is not None
+            else application.state.store.list_tickets()
+        )
         return [
             TicketResponse(**{**ticket, "summary": mask_pii(ticket["summary"])})
-            for ticket in application.state.store.list_tickets()
+            for ticket in records
         ]
 
     @application.get("/refunds", response_model=list[RefundResponse])
     def refunds() -> list[RefundResponse]:
-        """Return existing refund records without issuing or changing refunds."""
-        return [RefundResponse(**refund) for refund in application.state.store.list_refunds()]
+        """Return existing paid refund records without changing refund state."""
+        records = (
+            application.state.desk.list_refunds()
+            if application.state.desk is not None
+            else application.state.store.list_refunds()
+        )
+        return [RefundResponse(**refund) for refund in records]
 
     @application.get("/logs/summary", response_model=LogSummaryResponse)
     def log_summary() -> LogSummaryResponse:
