@@ -9,6 +9,27 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 
 
+class DeterministicEmbeddings:
+    """Offline embedding fake with stable vectors of the project dimension."""
+
+    def __init__(self) -> None:
+        self.document_inputs: list[list[str]] = []
+        self.query_inputs: list[str] = []
+
+    @staticmethod
+    def _vector(text: str) -> list[float]:
+        seed = sum(text.encode("utf-8")) % 997
+        return [float((seed + index) % 997) / 997 for index in range(1536)]
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        self.document_inputs.append(list(texts))
+        return [self._vector(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        self.query_inputs.append(text)
+        return self._vector(text)
+
+
 class FakeChatModel(BaseChatModel):
     """Return scripted replies and record each model request."""
 

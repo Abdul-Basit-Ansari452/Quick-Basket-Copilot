@@ -14,6 +14,8 @@ from typing import Any
 
 import pytest
 
+from tests.fakes import DeterministicEmbeddings
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 HELP_DIR = PROJECT_ROOT / "data" / "help"
@@ -29,27 +31,6 @@ def _knowledge() -> Any:
         raise
 
 
-class DeterministicEmbeddings:
-    """Stable 1536-element fake matching the LangChain embedding interface."""
-
-    def __init__(self) -> None:
-        self.document_inputs: list[list[str]] = []
-        self.query_inputs: list[str] = []
-
-    @staticmethod
-    def _vector(text: str) -> list[float]:
-        seed = sum(text.encode("utf-8")) % 997
-        return [float((seed + index) % 997) / 997 for index in range(1536)]
-
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        self.document_inputs.append(list(texts))
-        return [self._vector(text) for text in texts]
-
-    def embed_query(self, text: str) -> list[float]:
-        self.query_inputs.append(text)
-        return self._vector(text)
-
-
 class FakeIndex:
     """Small in-memory Pinecone-shaped index used by indexing/search tests."""
 
@@ -61,6 +42,7 @@ class FakeIndex:
         self.delete_calls: list[dict[str, Any]] = []
         self.matches: list[dict[str, Any]] = []
         self.fail_query: Exception | None = None
+        self.query_calls: list[dict[str, Any]] = []
 
     def describe_index(self) -> dict[str, Any]:
         return {"dimension": self.dimension, "metric": self.metric}
@@ -84,6 +66,7 @@ class FakeIndex:
     def query(self, **kwargs: Any) -> dict[str, Any]:
         if self.fail_query is not None:
             raise self.fail_query
+        self.query_calls.append(kwargs)
         return {"matches": list(self.matches), "namespace": kwargs.get("namespace", "")}
 
 
@@ -100,6 +83,11 @@ class FakePinecone:
         if self.missing_index:
             raise LookupError("configured Pinecone index does not exist")
         return self.fake_index
+
+    def describe_index(self, name: str) -> dict[str, Any]:
+        if self.missing_index:
+            raise LookupError("configured Pinecone index does not exist")
+        return self.fake_index.describe_index()
 
 
 def _match(text: str, file: str, source: str, score: float, identifier: str) -> dict[str, Any]:
@@ -206,8 +194,13 @@ def test_K3a_index_and_query_use_configured_1536_dimension_fake_embeddings(
 
     assert built["chunks"] > 0
     assert embeddings.document_inputs
-    assert all(len(vector) == 1536 for call in embeddings.document_inputs for vector in embeddings.embed_documents(call))
+    assert all(
+        len(vector["values"]) == 1536
+        for call in client.fake_index.upsert_calls
+        for vector in call["vectors"]
+    )
     assert embeddings.query_inputs == ["delivery fee"]
+    assert len(client.fake_index.query_calls[0]["vector"]) == 1536
 
 
 def test_K4a_indexes_vectors_in_configured_pinecone_namespace_with_cosine_contract(
@@ -277,7 +270,7 @@ def test_K6a_search_returns_three_best_results_with_sources_and_scores(monkeypat
     monkeypatch.setenv("PINECONE_NAMESPACE", "help-test")
     index = FakeIndex()
     index.matches = [
-        _match(f"text {score}", f"0{rank}-page.md", f"Page {rank} › Heading", score, str(rank))
+        _match(f"text {score}", "03-delivery-times-and-fees.md", f"Delivery › Heading {rank}", score, str(rank))
         for rank, score in enumerate((0.65, 0.96, 0.78, 0.99), 1)
     ]
     result = knowledge.HelpSearch(FakePinecone(index), DeterministicEmbeddings(), min_score=0.6).search("refund")
@@ -297,9 +290,9 @@ def test_K7a_min_score_boundary_returns_not_found_below_and_match_at_cutoff(
     monkeypatch.setenv("PINECONE_NAMESPACE", "help-test")
     index = FakeIndex()
     search = knowledge.HelpSearch(FakePinecone(index), DeterministicEmbeddings(), min_score=0.6)
-    index.matches = [_match("weak", "x.md", "X › Y", 0.599, "below")]
+    index.matches = [_match("weak", "03-delivery-times-and-fees.md", "Delivery › Fees", 0.599, "below")]
     below = search.search("unrelated query")
-    index.matches = [_match("boundary", "x.md", "X › Y", 0.6, "equal")]
+    index.matches = [_match("boundary", "03-delivery-times-and-fees.md", "Delivery › Fees", 0.6, "equal")]
     equal = search.search("boundary query")
 
     assert below == {"found": False, "results": [], "error": None}
