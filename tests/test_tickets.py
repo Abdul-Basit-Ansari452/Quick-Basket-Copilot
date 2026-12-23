@@ -225,18 +225,30 @@ def test_T2a_ticket_and_refund_ticket_preserve_required_fields(ticket_stack: tup
 
 
 def test_T2b_ticket_constraints_validate_fields_and_mask_chat_summary(ticket_stack: tuple[Any, Any, Any]) -> None:
-    desk, _, _ = ticket_stack
+    desk, _, engine = ticket_stack
     for invalid in (
         {"summary": ""},
         {"summary": "x" * 201},
         {"category": "unapproved"},
         {"priority": "critical"},
-        {"status": "unapproved"},
         {"reason": "unapproved"},
         {"chat_summary": "x" * 501},
     ):
         result = _create_ticket(desk, **invalid)
         assert result["ok"] is False
+    models = _feature6_module("copilot.models")
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import sessionmaker
+
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with pytest.raises(IntegrityError):
+        with factory.begin() as session:
+            session.add(models.Ticket(
+                ticket_id="T-9000", customer_id="C-900", order_id=None,
+                category="other", priority="normal", status="unapproved",
+                reason="asked_for_human", summary="Invalid status", chat_summary="",
+                staff_reply=None, internal_note=None,
+            ))
     safe = _create_ticket(desk, chat_summary="Call me at 0300-1234567")
     assert safe["ok"] is True
     saved = desk.get(safe["ticket_id"])["chat_summary"]
@@ -623,14 +635,24 @@ def test_T10b_customer_tickets_endpoint_returns_only_the_desk_projection(tmp_pat
 
 def test_T11a_staff_queue_orders_active_tickets_by_urgency_then_age(ticket_stack: tuple[Any, Any, Any]) -> None:
     desk, _, engine = ticket_stack
-    normal = _create_ticket(desk, reason="not_found", priority="normal", summary="Normal")
-    urgent_old = _create_ticket(desk, reason="safety", priority="urgent", summary="Urgent old")
-    urgent_new = _create_ticket(desk, reason="safety", priority="urgent", summary="Urgent new")
-    _move_to(desk, normal["ticket_id"], "resolved")
+    normal = _create_ticket(
+        desk, reason="not_found", priority="normal", order_id="QB-1001", summary="Normal",
+    )
+    urgent_old = _create_ticket(
+        desk, reason="safety", priority="urgent", order_id="QB-1002", summary="Urgent old",
+    )
+    urgent_new = _create_ticket(
+        desk, reason="safety", priority="urgent", order_id="QB-1003", summary="Urgent new",
+    )
     models = _feature6_module("copilot.models")
     from sqlalchemy import update
 
     with engine.begin() as connection:
+        connection.execute(
+            update(models.Ticket)
+            .where(models.Ticket.ticket_id == normal["ticket_id"])
+            .values(status="resolved")
+        )
         connection.execute(
             update(models.Ticket)
             .where(models.Ticket.ticket_id == urgent_old["ticket_id"])
