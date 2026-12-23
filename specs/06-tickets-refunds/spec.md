@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 6 — Tickets and Refunds
 
 - Feature: Phase 2 Feature 6 — Tickets, handover and staff desk
-- Status: Implementation in progress; tasks 1–14 are complete, initial ORM schema/revision and core repositories are present, and no migration has been applied to Neon
+- Status: Feature 6 implementation complete; tasks 1–15 are verified offline, the migration was exercised against isolated SQLite, and no migration has been applied to Neon. The opt-in local PostgreSQL test was skipped because no loopback test database was configured.
 - Sources: `CLIENT-BRIEF-PHASE-2.md` T1–T13, `TECH-REQUIREMENTS-PHASE-2.md` sections 2–6, `specs/phase2-setup/`, and `specs/05-customer-assistant/`
 
 > The original Phase 2 client and technical documents remain unchanged. PostgreSQL/Neon and SQLAlchemy replace their SQLite persistence examples under the approved project stack.
