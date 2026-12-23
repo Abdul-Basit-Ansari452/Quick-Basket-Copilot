@@ -355,7 +355,14 @@ def create_app(
             if handover.get("ok"):
                 result_ticket = {"ticket_id": str(handover["ticket_id"]),
                                  "status": str(handover["status"])}
-        turn = chat_once(application.state.customer_agent, customer_id, request.chat_id, request.message)
+        try:
+            turn = chat_once(application.state.customer_agent, customer_id, request.chat_id, request.message)
+        except Exception:
+            turn = {
+                "reply": "Sorry, I could not complete that support lookup. I can create a ticket for our team to help.",
+                "sources": [],
+                "ticket": None,
+            }
         ticket = result_ticket or turn["ticket"]
         reply = turn["reply"]
         if result_ticket is not None:
