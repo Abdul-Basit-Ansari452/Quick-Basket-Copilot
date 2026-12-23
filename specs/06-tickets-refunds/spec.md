@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 6 — Tickets and Refunds
 
 - Feature: Phase 2 Feature 6 — Tickets, handover and staff desk
-- Status: Draft; 30 RED tests are written; Feature 6 application implementation, tables, and migrations have not started
+- Status: Draft; approved T6 and staff-auth extensions plus RED test mappings are recorded; implementation and migrations have not started
 - Sources: `CLIENT-BRIEF-PHASE-2.md` T1–T13, `TECH-REQUIREMENTS-PHASE-2.md` sections 2–6, `specs/phase2-setup/`, and `specs/05-customer-assistant/`
 
 > The original Phase 2 client and technical documents remain unchanged. PostgreSQL/Neon and SQLAlchemy replace their SQLite persistence examples under the approved project stack.
@@ -55,7 +55,8 @@ Use two SQLAlchemy ORM tables in the application schema. Customer/order/product 
 | `created_at`, `updated_at` | Time-zone-aware UTC timestamps; creation time is preserved and `updated_at` changes on each successful mutation. |
 | `staff_reply`, `internal_note` | Nullable staff-only values; excluded from customer projection except `staff_reply`. |
 | `refund_sku`, `refund_amount`, `refund_reason` | Nullable fields set for a refund-review ticket. Preserve SKU, requested integer Rs amount, and original R9 refund reason needed for staff revalidation. |
-| `language`, `needs_human` | Triage outputs are computed for each ticket. Persistence/contract decision is open: T6 names both outputs while T2 and the technical `TicketDesk.create` shape do not. See §9. |
+| `language` | T6 triage language for this ticket. Persisted from the triage result and included in staff detail responses; nullable only if triage fails and the required fallback creates the ticket. |
+| `needs_human` | T6 triage Boolean for this ticket. Persisted from the triage result and included in staff detail responses; nullable only if triage fails and the required fallback creates the ticket. |
 
 Constraints/indexes: unique public ticket number; check constraints for T2 summary/chat-summary lengths and allowed category/priority/status/reason values; refund-review payload consistency after the §9 contract decision. A PostgreSQL partial unique index enforces T7 across active tickets (`open`, `in_progress`, `waiting_on_customer`): `(customer_id, order_id)` when an order exists, and `(customer_id, reason)` when it does not. This active-status meaning follows the technical `open_tickets()` contract (not resolved or closed). Duplicate create races are resolved by re-reading the matching ticket and adding the required note, not by issuing a second ticket.
 
@@ -89,7 +90,8 @@ The refund table stores completed payments only; pending/rejected approvals rema
 - **T3-b:** Given a T3-forbidden transition, including every transition from `closed`, when staff changes status, then the operation returns the contract's safe failure and leaves persisted ticket data unchanged.
 - **T4-a:** Given any T4 reason and a triage priority below its minimum, when the ticket is created, then the exact T4 minimum is retained; when triage priority is higher, the higher triage priority is retained.
 - **T5-a:** Given each listed human-request phrase with mixed capitalization or repeated whitespace, when `detect_handover` runs, then it returns `asked_for_human`; unrelated text returns no human-request match.
-- **T6-a:** Given any new customer handover, when ticket creation runs, then R19–R23 triage is invoked and its category, summary, canonical/owned order ID, and priority are applied; language and `needs_human` follow the contract resolution in §9, and triage failure does not silently discard an otherwise valid handover.
+- **T6-a:** Given triage succeeds for a new customer handover, when the ticket is created, then category, summary, canonical/owned order ID, priority, language, and `needs_human` are persisted from triage, with priority raised to the T4 floor when needed.
+- **T6-b:** Given triage raises an error, when an otherwise valid handover is saved, then the ticket is still created with T4 defaults and `language`/`needs_human` are null; the failure does not discard the handover.
 - **T7-a:** Given an active ticket for the same customer/order, when a second handover for that order is created, then the existing ticket receives an internal note and its same number/status is returned with `existing: true`.
 - **T7-b:** Given no order ID, when the same customer/reason is handed over twice, then one active ticket is reused; another customer or another reason remains isolated according to T7.
 - **T8-a:** Given an ineligible or foreign-order refund request, when customer refund handling runs, then Store's R7–R13 result is returned and no refund row, refund number, or refund-review ticket is created.
@@ -103,19 +105,22 @@ The refund table stores completed payments only; pending/rejected approvals rema
 - **T11-b:** Given a valid staff reply or T3 status request, when the terminal command runs, then the reply sets `waiting_on_customer` or the requested allowed transition is applied; invalid transitions return a clear failure and do not mutate data.
 - **T11-c:** Given a refund-review ticket, when staff approves or rejects it using the terminal contract, then the T8 recheck/rollback or rejection-with-reason behavior is applied and logged.
 - **T12-a:** Given ticket creation/reuse, escalation, status/reply update, auto-payment, refund ticket, approval, or rejection events occur, when logs are written, then required T12 event names and technical section 6 fields/levels are preserved, customer ID is included where applicable, and no token, secret, unmasked PII, raw DB error, or refund note leaks.
-- **T13-a:** Given a customer-authenticated request or unauthenticated external request, when it attempts a refund approval or ticket status mutation, then it is denied; a customer token is never treated as staff authorization. Staff terminal operations remain available to the approved staff execution context. Exact staff authentication/authorization mechanism is blocked pending §9 resolution.
+- **T13-a:** Given a missing or invalid bearer token, when a staff-only HTTP operation is requested, then the backend returns HTTP 401 without running the operation; given a valid customer token, then it returns HTTP 403 and the operation remains untouched.
 - **T13-b:** Given customer routes and API schemas are inspected, when Feature 6 is integrated, then no customer endpoint or customer tool accepts an approval decision or status mutation input.
+- **T13-c:** Given server-configured staff credentials, when `POST /api/staff/login` receives matching credentials, then it issues an unpredictable bearer session with the staff role; invalid credentials return the same HTTP 401 response, and customers cannot choose a role or elevate their own session.
+- **T13-d:** Given each existing staff-only route (`POST /chat`, `POST /approve`, `GET /approvals`, `GET /tickets`, `GET /refunds`, `GET /logs/summary`), when the caller has a staff token, then the existing operation is allowed; missing/invalid tokens get 401 and customer tokens get 403.
 
 ## 6. API and command contracts
 
-Feature 6 does not add REST endpoints. Preserve existing endpoint names and response schemas unless a narrowly documented adaptation is needed to meet T13:
+Feature 6 adds only the staff login endpoint required by the approved T13 role extension. It preserves other existing endpoint names and result shapes, with staff authorization applied to the routes listed below:
 
 | Surface | Contract/source | Feature 6 behavior |
 |---|---|---|
 | `GET /api/tickets` | Feature 5 authenticated customer route | Read `TicketDesk.for_customer(session_customer_id)` and project only `ticket_id`, `status`, `summary`, `staff_reply`. |
 | `POST /api/chat` | Feature 5 authenticated customer route | Existing customer tools create/reuse tickets and invoke eligible customer refund behavior; response retains `chat_id`, reply, sources, and optional ticket projection. |
-| `GET /tickets`, `GET /refunds` | Existing Phase 1/Bonus API routes | Preserve route/result shape and serve persisted records; access control must follow the T13 resolution. |
-| `POST /approve` | Existing Phase 1/Bonus agent-interrupt endpoint | Preserve approved Phase 1 behavior only behind the T13-resolved staff boundary; this is not the T11 refund-ticket approval operation. |
+| `GET /tickets`, `GET /refunds` | Existing Phase 1/Bonus API routes | Preserve route/result shape, serve persisted records, and require a staff role. Ticket staff responses include T6 `language` and `needs_human`. |
+| `POST /chat`, `POST /approve`, `GET /approvals`, `GET /logs/summary` | Existing Phase 1/Bonus staff routes | Preserve existing behavior behind a staff role. `/approve` remains the Phase 1 agent-interrupt operation, distinct from T11 refund-ticket approval. |
+| `POST /api/staff/login` | Approved T13 role extension | Accept server-configured staff username/password and return a random opaque bearer token with role `staff`; no credentials are returned or logged. |
 | Staff terminal | Exact source commands below | Operate on the persistent desk; no new customer-facing route. |
 
 Required terminal commands from the technical source remain:
@@ -129,7 +134,7 @@ uv run python -m copilot.cli staff approve T-0001
 uv run python -m copilot.cli staff reject T-0001 "reason"
 ```
 
-Preserve section 4 function names/results (`REASONS`, `STATUSES`, `MOVES`, `detect_handover`, `TicketDesk.create/get/for_customer/open_tickets/set_status/reply/add_note`, `approve_refund_ticket`, `reject_refund_ticket`) and Phase 1 Store public results. Adapt only storage constructor/session injection as required for PostgreSQL. A refund ticket must carry the `refund={"sku", "amount", "refund_reason"}` payload defined by the technical contract.
+Preserve section 4 function names/results (`REASONS`, `STATUSES`, `MOVES`, `detect_handover`, `TicketDesk.create/get/for_customer/open_tickets/set_status/reply/add_note`, `approve_refund_ticket`, `reject_refund_ticket`) and Phase 1 Store public results. Adapt storage constructor/session injection as required for PostgreSQL. Extend `TicketDesk.create` additively with optional `language` and `needs_human` arguments from triage; a refund ticket must carry the `refund={"sku", "amount", "refund_reason"}` payload defined by the technical contract.
 
 ## 7. Test plan summary
 
@@ -150,6 +155,7 @@ Plan at least 20 deterministic named tests, one or more for each acceptance crit
 | T4-a | `test_T4a_ticket_reason_floor_and_higher_triage_priority_are_kept` |
 | T5-a | `test_T5a_handover_phrases_ignore_case_and_extra_whitespace` |
 | T6-a | `test_T6a_customer_ticket_creation_uses_r19_r23_triage_contract` |
+| T6-b | `test_T6b_triage_failure_keeps_ticket_with_nullable_triage_fields` |
 | T7-a | `test_T7a_duplicate_order_handover_adds_note_and_reuses_ticket` |
 | T7-b | `test_T7b_no_order_deduplication_is_customer_and_reason_scoped` |
 | T8-a | `test_T8a_ineligible_or_foreign_refund_creates_no_record_or_ticket` |
@@ -165,22 +171,24 @@ Plan at least 20 deterministic named tests, one or more for each acceptance crit
 | T12-a | `test_T12a_ticket_refund_and_escalation_logs_keep_safe_contract`, `test_T12b_staff_status_change_writes_ticket_updated_event`, `test_T12c_refund_trace_payload_redacts_personal_data_and_internal_note` |
 | T13-a | `test_T13a_customer_or_anonymous_request_cannot_approve_or_change_status` |
 | T13-b | `test_T13b_customer_api_and_tools_have_no_staff_mutation_contract` |
+| T13-c | `test_T13c_staff_login_issues_staff_role_token_without_exposing_credentials` |
+| T13-d | `test_T13d_all_staff_routes_require_staff_role` |
 
 ## 9. Gaps and conflicts to resolve before implementation
 
 | Requirement/source gap | Evidence | Handling in this SDD |
 |---|---|---|
 | Approved database substitution | Client T1 and technical section 3/4 specify SQLite, while setup and AGENTS approve Neon PostgreSQL, SQLAlchemy 2.x, Alembic, Psycopg 3. | Use PostgreSQL/Neon in production, retain client documents unchanged, and adapt only persistence constructors/configuration. |
-| T6 fields vs ticket schema/interface | T6 names `language` and `needs_human`, but T2's stored ticket fields and technical `TicketDesk.create(...)` omit them; current Feature 5 triage also discards these two values. | Do not invent a new business rule. Before implementation, decide whether to add these two triage fields to the TicketDesk/model/staff detail contract or to require only triage execution and use of the other T6 outputs. Current AC T6-a explicitly marks this decision. |
+| T6 fields vs original ticket schema/interface | Original T2 and technical `TicketDesk.create(...)` omit `language` and `needs_human`, though T6 requires both triage outputs. | Approved extension: persist both on Ticket records and include them in staff ticket details. On triage failure only, leave both nullable while preserving the existing fallback ticket behavior. |
 | Refund-ticket payload is not passed by current Feature 5 | Technical `TicketDesk.create(..., refund=None)` defines `refund={"sku", "amount", "refund_reason"}`. Current `request_refund` creates a `refund_review` ticket without `refund`, so staff cannot re-run Store rules from persisted ticket data. | Feature 6 integration must update the Feature 5 refund-ticket call to pass the already validated SKU, amount, and original R9 reason. No amount/category/eligibility rule changes. |
 | Atomic paid-refund + ticket resolution | T11 requires revalidation and resolution, T1 requires persistence, while the technical helper describes `store.issue_refund` then ticket resolution without a shared SQL transaction contract. | Use one repository unit-of-work/SQLAlchemy transaction for inserting the successful refund and resolving its ticket; preserve Store as the eligibility authority. If the existing Store signature needs an additive transaction seam, document it before code and retain old calls/results. |
-| Staff authorization mechanism | T13 says customers can never approve refunds/change status. User requires staff authorization. Source requirements define terminal staff commands but no staff credential, staff identity, role, API token, or HTTP status/denial contract. Existing `/approve`, `/tickets`, and `/refunds` are not staff-authenticated. | This is a genuine implementation blocker for secure HTTP staff routes. Do not invent a password, role, token, or status code. Keep the terminal workflow in scope; before changing/retaining HTTP staff mutations, obtain the exact staff authorization boundary. Customer tokens must never authorize them. |
+| Staff authorization mechanism | Original T13 prohibits customer approval/status changes; the old API has unauthenticated staff/support routes. | Approved extension: server-configured `STAFF_USERNAME` and `STAFF_PASSWORD`, a staff login endpoint issuing opaque bearer tokens, 401 for missing/invalid authentication, and 403 for a valid customer token lacking staff permission. Require staff role for `/chat`, `/approve`, `/approvals`, `/tickets`, `/refunds`, and `/logs/summary`. Credentials remain backend-only. |
 | Customer ticket key | Client uses “number”; technical and existing Feature 5 contracts use `ticket_id`. | Keep the existing public `ticket_id` key and formatted `T-0001` value; no response shape change. |
 | Refund status | No refund status values are defined; only paid refunds are records and pending reviews are tickets. | Persist completed payments only; do not add a status enum or fabricate refund statuses. |
 
 ## 10. Exclusions
 
-- Authentication scheme invention, staff password/RBAC/JWT or changes to login rules before the T13 gap is resolved.
+- JWT and authentication behavior beyond the approved customer/staff role extension.
 - New refund thresholds, eligibility rules, ticket reasons/categories/priorities/statuses, response fields, or database-backed customer/order/product records.
 - Frontend/Feature 7 changes, Feature 8 work, RAG changes, live Neon setup/migrations, real payment integration, SMS/email, or edits to supplied data/evaluation files.
 - Any schema creation, Alembic execution, or external service connection during SDD work.
