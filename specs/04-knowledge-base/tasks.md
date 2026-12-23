@@ -6,7 +6,7 @@
 
 > Work sequentially. Write each criterion test before its implementation. Use fake embeddings and fake/mocked Pinecone only. Preserve Phase 1 behavior and all supplied help/evaluation files. Do not run live E1 during offline implementation.
 
-- [ ] 1 (P1): Add an offline manifest test for `langchain-text-splitters`. | Files: `tests/test_knowledge.py` | Done when: the test fails because the dependency is absent and makes no network requests.
+- [x] 1 (P1): Add an offline manifest test for `langchain-text-splitters`. | Files: `tests/test_knowledge.py` | Done when: the test failed because the dependency was absent and made no network requests; captured in RED commit `4f18420`.
 - [ ] 2 (P1): Add `langchain-text-splitters` using uv and verify its lock resolution and Phase 1 regression. | Files: `pyproject.toml`, `uv.lock` | Done when: `uv sync` succeeds with the existing stack intact and the offline suite remains green.
 - [ ] 3 (K1, X5, G13 boundary): Add RED tests for loading every Markdown help page with exact `file` and `title` metadata, help-only result identity, and prompt-like text remaining data. | Files: `tests/test_knowledge.py` | Done when: tests expose only missing knowledge-layer behavior.
 - [ ] 4 (K1, X5, G13 boundary): Implement `load_help_pages(folder="data/help")`. | Files: `copilot/knowledge.py`, `tests/test_knowledge.py` | Done when: one Document is produced per Markdown page with source metadata; prompt-like content remains text and no chat model is called.
