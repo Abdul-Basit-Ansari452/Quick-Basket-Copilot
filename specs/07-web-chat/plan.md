@@ -1,7 +1,7 @@
 # Plan: Phase 2 Feature 7 — Customer Web Chat
 
 - Spec: `specs/07-web-chat/spec.md`
-- Status: Planning only; application implementation has not started
+- Status: Mandatory W1–W8 customer UI implemented and verified; staff dashboard extension remains gated by the original Bonus sequencing rule.
 
 ## 1. Approach
 
@@ -109,3 +109,11 @@ uv run pytest
 ```
 
 No automated test requires OpenAI, Pinecone, Neon, LangSmith, or a live FastAPI service. Manual browser integration uses the configured backend URL and explicitly allowed frontend origin.
+
+## 8. Implementation evidence
+
+- Customer sign-in uses the existing `POST /api/login` contract. The token and identity remain in app-memory state; logout calls `POST /api/logout` and clears session and chat state.
+- The app-level customer provider keeps the active `chat_id` and visible messages across navigation between `/chat` and `/tickets`. It creates an opaque chat ID only on the first send or New chat action, which keeps Next.js prerendering deterministic.
+- Customer backend origin is configured with `NEXT_PUBLIC_API_BASE_URL`; the existing `frontend/.env.example` contains only the local origin and no service credentials.
+- Offline verification: frontend suite 69 passed; lint, typecheck, and production build passed; `uv run pytest` 329 passed, 1 skipped.
+- The existing staff route and behavior remain available at `/staff`; the customer shell does not link to staff operations. The approved staff dashboard bonus remains gated and was not implemented.

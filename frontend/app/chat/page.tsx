@@ -12,27 +12,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CustomerApiError, postCustomerChat } from "@/lib/customer-api";
 import { useCustomerSession } from "@/lib/customer-session";
-import type { CustomerChatResponse, CustomerTicketProjection } from "@/lib/customer-types";
-
-type Message = {
-  id: string;
-  role: "customer" | "assistant";
-  content: string;
-  sources?: string[];
-  ticket?: CustomerTicketProjection | null;
-};
-
-function newChatId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
-  return `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
+import type { CustomerChatResponse, CustomerConversationMessage } from "@/lib/customer-types";
 
 function newMessageId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return `message-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function TicketConfirmation({ ticket }: { ticket: CustomerTicketProjection }) {
+function TicketConfirmation({ ticket }: { ticket: NonNullable<CustomerChatResponse["ticket"]> }) {
   return (
     <section aria-label="Ticket confirmation" className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/80 p-3.5">
       <div className="flex items-start gap-2.5">
@@ -65,7 +52,7 @@ function MessageSources({ sources }: { sources: string[] }) {
   );
 }
 
-function AssistantMessage({ message }: { message: Message }) {
+function AssistantMessage({ message }: { message: CustomerConversationMessage }) {
   return (
     <article className="flex justify-start" data-message-role="assistant">
       <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-border/80 bg-card px-4 py-3.5 text-sm leading-6 text-card-foreground shadow-sm sm:max-w-[82%]">
@@ -79,9 +66,14 @@ function AssistantMessage({ message }: { message: Message }) {
 }
 
 export default function ChatPage() {
-  const { session, logout } = useCustomerSession();
-  const [chatId, setChatId] = useState(newChatId);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const {
+    session,
+    logout,
+    messages,
+    ensureChatId,
+    startNewChat: resetConversation,
+    appendConversationMessage,
+  } = useCustomerSession();
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,8 +82,7 @@ export default function ChatPage() {
   const requestInFlight = useRef(false);
 
   function startNewChat() {
-    setChatId(newChatId());
-    setMessages([]);
+    resetConversation();
     setDraft("");
     setError(null);
     setFailedMessage(null);
@@ -104,31 +95,35 @@ export default function ChatPage() {
     } catch {
       // The client session provider clears the in-memory identity even if revocation cannot be reached.
     }
-    startNewChat();
+    setDraft("");
+    setError(null);
+    setFailedMessage(null);
+    setServiceStatus("unverified");
   }
 
   async function sendCustomerMessage(rawMessage: string) {
     const message = rawMessage.trim();
     if (!message || !session || requestInFlight.current) return;
+    const activeChatId = ensureChatId();
 
     const retryingSameMessage = failedMessage === message;
     if (!retryingSameMessage) {
-      setMessages((current) => [...current, { id: newMessageId(), role: "customer", content: message }]);
+      appendConversationMessage(session.token, { id: newMessageId(), role: "customer", content: message });
     }
     setError(null);
     setLoading(true);
     requestInFlight.current = true;
 
     try {
-      const response: CustomerChatResponse = await postCustomerChat(session.token, { chat_id: chatId, message });
+      const response: CustomerChatResponse = await postCustomerChat(session.token, { chat_id: activeChatId, message });
       setServiceStatus("online");
-      setMessages((current) => [...current, {
+      appendConversationMessage(session.token, {
         id: newMessageId(),
         role: "assistant",
         content: response.reply,
         sources: response.sources,
         ticket: response.ticket,
-      }]);
+      });
       setDraft("");
       setFailedMessage(null);
     } catch (requestError) {
@@ -171,7 +166,7 @@ export default function ChatPage() {
               Ask about an order, product, delivery, or refund. Your conversation stays together as you follow up.
             </p>
           </div>
-          <Button variant="outline" onClick={startNewChat} className="rounded-xl border-slate-300 bg-white/75 shadow-sm">
+          <Button variant="outline" disabled={loading} onClick={startNewChat} className="rounded-xl border-slate-300 bg-white/75 shadow-sm">
             <CirclePlus aria-hidden="true" /> New chat
           </Button>
         </header>

@@ -40,3 +40,11 @@ export type CustomerTicket = {
 export type CustomerTicketsResponse = {
   tickets: CustomerTicket[];
 };
+
+export type CustomerConversationMessage = {
+  id: string;
+  role: "customer" | "assistant";
+  content: string;
+  sources?: string[];
+  ticket?: CustomerTicketProjection | null;
+};

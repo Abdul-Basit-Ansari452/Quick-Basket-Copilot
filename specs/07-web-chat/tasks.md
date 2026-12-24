@@ -2,7 +2,7 @@
 
 - Spec: `specs/07-web-chat/spec.md`
 - Plan: `specs/07-web-chat/plan.md`
-- Status: Mandatory customer UI implementation in progress; staff dashboard bonus remains gated
+- Status: Mandatory W1–W8 customer UI implementation complete and verified; staff dashboard bonus remains gated
 
 Follow SDD/TDD sequentially. W1–W8 remain mandatory. Use mocked existing FastAPI contracts, preserve privacy and backend authorization, and do not fabricate data. The staff dashboard direction is user-approved but implementation is gated until Features 4–8 are merged per the client brief's Bonus sequencing rule.
 
@@ -13,9 +13,9 @@ Follow SDD/TDD sequentially. W1–W8 remain mandatory. Use mocked existing FastA
 - [x] **3 — Design foundation:** Added exact approved CSS variable/Tailwind tokens, accessible semantic colors, Geist/Inter system typography without remote font fetch, a customer-only responsive shell, and restrained visual effects. `npm test -- --run tests/customer-shell.test.tsx` (2 passed), `npm run lint`, and `npm run typecheck` passed. D1, D2, and D4 verified.
 - [x] **4 — Customer API client:** Added typed calls and safe errors for `POST /api/login`, `POST /api/logout`, `POST /api/chat`, and `GET /api/tickets`. `npm test -- --run tests/customer-api.test.ts` (5 passed), `npm run lint`, and `npm run typecheck` passed. Exact route/payload/auth headers and 401/422/429/network handling verified.
 - [x] **5 — Customer authentication:** Added the sign-in form and app-memory customer session. Generic backend login errors and lockout messages are shown safely; logout calls the backend and clears client session. Focused W1/auth tests passed (4 passed), as did `npm run lint` and `npm run typecheck`.
-- [x] **6 — Customer chat experience:** Added authenticated `/api/chat` turns using a stable `chat_id`, accessible loading, safe errors/retry, per-answer sources, actual ticket confirmation, Talk to a person handover, New chat, and logout clearing. Focused chat plus W2–W4/W6/W7/W8/D3–D5 tests passed: 26 passed, 3 deferred W5 cases skipped. `npm run lint` and `npm run typecheck` passed.
-- [x] **7 — Customer ticket view:** Implemented protected My tickets with authenticated `GET /api/tickets` data, actual status/staff reply, token-isolated state, loading, empty, error/retry, and success states. Complete frontend suite: 68 passed. Lint and typecheck passed.
-- [ ] **8 — Customer quality and regression:** Verify responsive/keyboard/screen-reader behavior, configured-backend-only calls, no key leakage, and no fabricated data; run frontend suite plus lint/typecheck/build and `uv run pytest`.
+- [x] **6 — Customer chat experience:** Added authenticated `/api/chat` turns using a stable app-level `chat_id`, accessible loading, safe errors/retry, per-answer sources, actual ticket confirmation, Talk to a person handover, New chat, and logout clearing. Route-switch test verifies chat memory across My tickets. Focused chat plus W2–W4/W6/W7/W8/D3–D5 tests passed: 26 passed, 3 deferred W5 cases skipped. `npm run lint` and `npm run typecheck` passed.
+- [x] **7 — Customer ticket view:** Implemented protected My tickets with authenticated `GET /api/tickets` data, actual status/staff reply, token-isolated state, loading, empty, error/retry, and success states. Complete frontend suite: 69 passed. Lint and typecheck passed.
+- [x] **8 — Customer quality and regression:** Verified responsive/keyboard/screen-reader behavior, configured-backend-only calls, credential-free frontend configuration, no fabricated data, and app-level conversation retention. `npm test` 69 passed; lint, typecheck, and production build passed; `uv run pytest` 329 passed, 1 skipped. All 13 original RED failures are resolved. `spec.md` and `plan.md` reflect completion.
 - [ ] **9 — Staff RED tests (gated until Features 4–8 are merged):** Add named tests for staff authentication, pending approvals, exact approve/reject reason payloads, actual ticket triage fields, recorded refunds, log summary, and independent loading/empty/error states.
 - [ ] **10 — Staff dashboard (same gate):** Implement responsive collapsible staff navigation and approval, ticket, refund, and activity views using only existing staff endpoints. Approval/rejection dialogs require a reason. Do not claim ticket reply/status operations, refund-ticket review, staff logout revocation, or unavailable status fields.
 - [ ] **11 — Staff review and final verification (same gate):** Verify backend 401/403 handling, approval outcomes, actual response fields, no fabricated KPIs, responsive/accessibility states, offline tests, lint, typecheck, build, and Python regression suite.
@@ -79,4 +79,11 @@ For each task, record the relevant focused tests and acceptance criteria in its 
 - Added protected `/tickets`, which shares the in-memory customer sign-in and calls only authenticated `GET /api/tickets`.
 - Each record shows only returned ticket ID, status, summary, and optional staff reply. No fabricated ticket/refund/order fields or counts are shown.
 - Added distinct skeleton loading, empty, safe error with retry, and returned-record states. Ticket query state is keyed to the active token/request so another session's records are not displayed during a change or retry.
-- Verification: complete frontend suite 68 passed; frontend lint and TypeScript typecheck passed.
+- Verification: complete frontend suite 69 passed; frontend lint and TypeScript typecheck passed.
+
+### Task 8 — Customer quality and regression
+
+- Verified the existing `frontend/.env.example` contains only the public FastAPI origin. `frontend/.env.local` remains ignored by `frontend/.gitignore`.
+- Chat ID generation occurs on the first send or New chat action, not during prerender. An app-level provider retains the current chat and messages across `/chat` and `/tickets` navigation and prevents late responses from a signed-out token being appended to a new session.
+- Final verification: all 69 frontend tests passed; `npm run lint`, `npm run typecheck`, and `npm run build` passed; `uv run pytest` reported 329 passed and 1 skipped. All 13 originally failing RED cases now pass. No external services are called by automated tests.
+- The staff dashboard extension remains gated; the existing `/staff` route is preserved and absent from customer navigation.

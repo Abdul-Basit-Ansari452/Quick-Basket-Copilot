@@ -295,6 +295,9 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
       .map((path) => readFileSync(path, "utf8"))
       .join("\n");
     expect(source).not.toMatch(/(?:OPENAI_API_KEY|PINECONE_API_KEY|DATABASE_URL)\s*=/);
+    const envExample = readFileSync(join(process.cwd(), ".env.example"), "utf8");
+    expect(envExample).toContain("NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000");
+    expect(envExample).not.toMatch(/(?:OPENAI_API_KEY|PINECONE_API_KEY|DATABASE_URL|PASSWORD|TOKEN)\s*=/i);
   });
 
   it("D1 AC-D1 uses all approved indigo and violet design tokens", () => {

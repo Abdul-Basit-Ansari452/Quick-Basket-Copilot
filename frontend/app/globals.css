@@ -19,7 +19,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
+  --color-primary: var(--primary-action);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
@@ -58,10 +58,11 @@
   --brand-deep-slate: #1E293B;
 
   /* Indigo 700 is used for small white-on-indigo controls to meet AA contrast. */
-  --primary: #4338CA;
+  --primary: var(--brand-electric-indigo);
+  --primary-action: #4338CA;
   --primary-foreground: #FFFFFF;
-  --secondary: var(--brand-soft-lavender);
-  --secondary-foreground: #312E81;
+  --secondary: var(--brand-violet);
+  --secondary-foreground: #020617;
   --background: var(--brand-soft-slate);
   --foreground: var(--brand-deep-slate);
   --card: var(--brand-white);

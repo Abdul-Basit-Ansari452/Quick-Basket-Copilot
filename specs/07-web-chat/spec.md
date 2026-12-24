@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 7 — Customer Web Chat
 
 - Feature: Phase 2 Feature 7 — Customer Web Chat, with the user-approved staff dashboard visual direction recorded as a gated UI extension
-- Status: SDD complete; mandatory customer UI implementation in progress
+- Status: Mandatory customer UI implementation complete; W1–W8 verified offline. Staff dashboard bonus remains gated until Features 4–8 are merged.
 
 ## 1. Goal
 

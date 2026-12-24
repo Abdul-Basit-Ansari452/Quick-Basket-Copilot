@@ -36,7 +36,10 @@ describe("customer design foundation", () => {
       expect(css).toContain(`${token}: ${value};`);
     }
 
+    expect(css).toContain("--primary: var(--brand-electric-indigo);");
+    expect(css).toContain("--secondary: var(--brand-violet);");
     expect(contrast("#4338CA", "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("#020617", "#8B5CF6")).toBeGreaterThanOrEqual(4.5);
     expect(contrast("#1E293B", "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
     expect(contrast("#1E293B", "#F1F5F9")).toBeGreaterThanOrEqual(4.5);
     expect(css).toMatch(/--success:\s*#[0-9A-Fa-f]{6}/);

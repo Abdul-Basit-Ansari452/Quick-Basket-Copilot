@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ChatPage from "@/app/chat/page";
+import TicketsPage from "@/app/tickets/page";
 import { CustomerSessionProvider } from "@/lib/customer-session";
 
 function response(body: unknown): Response {
@@ -23,6 +25,18 @@ async function renderChat() {
   return user;
 }
 
+function CustomerRouteSwitch() {
+  const [showTickets, setShowTickets] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setShowTickets((visible) => !visible)}>
+        {showTickets ? "Back to chat" : "Open my tickets"}
+      </button>
+      {showTickets ? <TicketsPage /> : <ChatPage />}
+    </>
+  );
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -37,6 +51,7 @@ beforeEach(() => {
       return response({ token: "fictional-customer-token", customer_id: "C-TEST-01", name: "Fictional Customer" });
     }
     if (url.endsWith("/api/logout")) return response({ ok: true });
+    if (url.endsWith("/api/tickets")) return response({ tickets: [] });
     return response({ chat_id: "chat-demo-1", reply: "Order QB-1005 is on the way.", sources: [], ticket: null });
   }));
 });
@@ -66,6 +81,38 @@ describe("customer chat page", () => {
     const chatIds = chatCalls.map(([, init]) => JSON.parse(String((init as RequestInit).body)).chat_id);
     expect(chatIds).toHaveLength(2);
     expect(chatIds[0]).toBe(chatIds[1]);
+  });
+
+  it("preserves the active chat and memory while navigating to My tickets and back", async () => {
+    render(
+      <CustomerSessionProvider>
+        <CustomerRouteSwitch />
+      </CustomerSessionProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByRole("textbox", { name: /customer id/i }), "C-TEST-01");
+    await user.type(screen.getByRole("textbox", { name: /last four phone digits/i }), "1234");
+    await user.click(screen.getByRole("button", { name: /log in/i }));
+    await screen.findByRole("heading", { name: /how can we help/i });
+
+    await user.type(screen.getByRole("textbox", { name: /message/i }), "First question");
+    await user.click(screen.getByRole("button", { name: /send/i }));
+    await screen.findByText("Order QB-1005 is on the way.");
+    const firstCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/api/chat"));
+    const firstChatId = JSON.parse(String((firstCall?.[1] as RequestInit).body)).chat_id;
+
+    await user.click(screen.getByRole("button", { name: "Open my tickets" }));
+    await screen.findByRole("heading", { name: /my tickets/i });
+    await user.click(screen.getByRole("button", { name: "Back to chat" }));
+    expect(await screen.findByText("First question")).toBeInTheDocument();
+    expect(screen.getByText("Order QB-1005 is on the way.")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: /message/i }), "Follow-up after tickets");
+    await user.click(screen.getByRole("button", { name: /send/i }));
+    await waitFor(() => expect(screen.getByText("Follow-up after tickets")).toBeInTheDocument());
+    const chatCalls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/chat"));
+    const chatIds = chatCalls.map(([, init]) => JSON.parse(String((init as RequestInit).body)).chat_id);
+    expect(chatIds).toEqual([firstChatId, firstChatId]);
   });
 
   it("starts a new chat and clears the active messages", async () => {
