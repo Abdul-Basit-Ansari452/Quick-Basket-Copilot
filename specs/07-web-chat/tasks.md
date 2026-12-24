@@ -1,0 +1,47 @@
+# Tasks: Phase 2 Feature 7 — Customer Web Chat
+
+- Spec: `specs/07-web-chat/spec.md`
+- Plan: `specs/07-web-chat/plan.md`
+- Status: Mandatory customer UI implementation in progress; staff dashboard bonus remains gated
+
+Follow SDD/TDD sequentially. W1–W8 remain mandatory. Use mocked existing FastAPI contracts, preserve privacy and backend authorization, and do not fabricate data. The staff dashboard direction is user-approved but implementation is gated until Features 4–8 are merged per the client brief's Bonus sequencing rule.
+
+## Sequential tasks
+
+- [x] **1 — Contract and baseline review:** Re-read W1–W8, inspect current frontend routes/components and Pydantic responses, confirm API base/CORS, and record the staff dashboard sequencing gate. `specs/07-web-chat/` is canonical; no `specs/07-web-ui/` directory or references were found. No endpoints or response fields were added.
+- [x] **2 — Customer RED tests:** Added 20 named mocked cases for W1–W8 and D1–D5 in `frontend/tests/customer-web-ui.red.test.tsx`. Full RED run: 13 new failures and 45 passing tests (38 existing plus 7 new); commit `6ba32e1`. No collection errors or external calls.
+- [ ] **3 — Design foundation:** Add exact approved CSS variable/Tailwind tokens, accessible semantic colors, Geist/Inter typography without remote font fetch, responsive primitives, and restrained visual effects. Verify D1–D4.
+- [ ] **4 — Customer API client:** Implement typed calls and safe errors for `POST /api/login`, `POST /api/logout`, `POST /api/chat`, and `GET /api/tickets`. Verify URL, payload, bearer header, 401/422/429/network handling, and no service secrets.
+- [ ] **5 — Customer authentication:** Implement sign-in form and app-memory customer session. Show generic login failure, respect lockout responses, and clear state after backend logout. Verify W1 and W7.
+- [ ] **6 — Customer chat experience:** Implement chat bubbles, same-chat memory via `chat_id`, loading/typing state, send lockout, sources, actual ticket confirmation, Talk to a person handover, and New chat. Verify W2–W4, W6, and W7.
+- [ ] **7 — Customer ticket view:** Implement My tickets using only authenticated `GET /api/tickets` data and actual status/staff reply; include loading, empty, and error states. Verify W5 and D5.
+- [ ] **8 — Customer quality and regression:** Verify responsive/keyboard/screen-reader behavior, configured-backend-only calls, no key leakage, and no fabricated data; run frontend suite plus lint/typecheck/build and `uv run pytest`.
+- [ ] **9 — Staff RED tests (gated until Features 4–8 are merged):** Add named tests for staff authentication, pending approvals, exact approve/reject reason payloads, actual ticket triage fields, recorded refunds, log summary, and independent loading/empty/error states.
+- [ ] **10 — Staff dashboard (same gate):** Implement responsive collapsible staff navigation and approval, ticket, refund, and activity views using only existing staff endpoints. Approval/rejection dialogs require a reason. Do not claim ticket reply/status operations, refund-ticket review, staff logout revocation, or unavailable status fields.
+- [ ] **11 — Staff review and final verification (same gate):** Verify backend 401/403 handling, approval outcomes, actual response fields, no fabricated KPIs, responsive/accessibility states, offline tests, lint, typecheck, build, and Python regression suite.
+
+## Acceptance-to-test and task map
+
+| Criterion | Named test | Task |
+|---|---|---:|
+| AC-W1 | `test_W1_customer_login_uses_backend_contract_and_generic_failure` | 2, 4, 5 |
+| AC-W2 | `test_W2_chat_disables_send_shows_typing_and_reuses_chat_id` | 2, 4, 6 |
+| AC-W3 | `test_W3_answer_shows_only_returned_source_references` | 2, 6 |
+| AC-W4 | `test_W4_ticket_card_uses_returned_id_and_status_only` | 2, 6 |
+| AC-W5 | `test_W5_my_tickets_shows_customer_records_empty_and_error_states` | 2, 4, 7 |
+| AC-W6 | `test_W6_handover_action_uses_customer_chat_contract` | 2, 6 |
+| AC-W7 | `test_W7_new_chat_rotates_id_and_logout_clears_customer_session` | 2, 4, 5, 6 |
+| AC-W8 | `test_W8_frontend_calls_only_configured_backend_and_has_no_service_secrets` | 2, 4, 8 |
+| AC-D1 | `test_D1_theme_tokens_match_approved_palette_and_semantic_states` | 2, 3 |
+| AC-D2 | `test_D2_customer_and_collapsible_staff_layouts_are_responsive` | 2, 3, 8, 10 |
+| AC-D3 | `test_D3_loading_empty_error_and_toast_states_are_distinct_without_fake_records` | 2, 3, 6, 7, 10 |
+| AC-D4 | `test_D4_navigation_and_live_feedback_are_keyboard_and_screen_reader_accessible` | 2, 3, 8, 10 |
+| AC-D5 | `test_D5_customer_cards_do_not_invent_unavailable_order_or_refund_fields` | 2, 6, 7 |
+| AC-SD1 | `test_SD1_staff_routes_require_backend_staff_session` | 9, 10 |
+| AC-SD2 | `test_SD2_staff_decision_requires_reason_and_posts_exact_approval_contract` | 9, 10 |
+| AC-SD3 | `test_SD3_staff_views_render_actual_ticket_triage_refund_and_log_fields` | 9, 10 |
+| AC-SD4 | `test_SD4_staff_data_sections_separate_loading_empty_and_error` | 9, 10 |
+
+## Completion evidence
+
+For each task, record the relevant focused tests and acceptance criteria in its completion note. Do not mark the staff tasks complete before their sequencing gate is met. Final completion requires all applicable automated checks and no external service calls in tests.
