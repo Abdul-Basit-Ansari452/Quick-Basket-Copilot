@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 7 — Customer Web Chat
 
 - Feature: Phase 2 Feature 7 — Customer Web Chat, with the user-approved staff dashboard visual direction recorded as a gated UI extension
-- Status: Mandatory customer UI implementation complete; W1–W8 verified offline. Staff dashboard bonus remains gated until Features 4–8 are merged.
+- Status: Customer UI implementation and offline W1–W8 checks are complete. Final live acceptance is pending the confirmed Pinecone and Neon targets and a rendered-browser review. This feature is not marked Done. Staff dashboard bonus remains gated until Features 4–8 are merged.
 
 ## 1. Goal
 
@@ -130,3 +130,27 @@ Tests should use the existing frontend test setup and mocked fetch responses mat
 ## 8. Out of scope
 
 New backend routes or response fields; structured customer order/refund cards; conversation history/archive endpoint; ticket reply/status mutation UI; staff refund-ticket lifecycle operations; staff logout API; real customer signup/password reset; JWT/RBAC redesign; online deployment; streaming; new dependencies without need; changes to refund or ticket business rules; edits to supplied customer/help/evaluation data; and Phase 2 Feature 8 work.
+
+## 9. Final verification status (2026-12-24)
+
+### Offline checks
+
+- Frontend: 69 tests passed; ESLint, TypeScript typecheck, and production build passed. The 22-case Feature 7 RED test file passes, including all 13 cases that previously failed.
+- Python: 330 passed and 1 skipped. The added deterministic A6 test asserts that prior-turn content reaches the model on the same customer/chat thread and that a different chat ID starts without that history.
+- Automated checks use fakes and do not call OpenAI, Pinecone, Neon, or LangSmith.
+
+### Live checks and unresolved gates
+
+| Check | Observed result | Acceptance status |
+|---|---|---|
+| Customer login | Valid fictional credentials returned 200; invalid last four returned 401. | Verified live |
+| Customer authorization/logout | Anonymous ticket access returned 401; a customer token on a staff route returned 403; logout returned 200 and the revoked token returned 401. | Verified live |
+| CORS | Both `http://localhost:3000` and `http://127.0.0.1:3000` were allowed. | Verified live |
+| Authenticated chat | Refund-related chat returned 200 with a non-empty reply. | Partial; grounding is blocked below |
+| Pinecone retrieval and source references | The configured project API key authenticated, but its project listed no indexes. Configured `quickbasket-help` was absent; live retrieval produced no sources. | Not verified; user confirmation required before index creation |
+| My Tickets and persistence | Neon read-only connection succeeded, but `tickets`, `refunds`, and `alembic_version` were absent; authenticated `GET /api/tickets` returned 500. The database endpoint could not be identified as the intended development branch from available configuration. | Not verified; user confirmation required before migration |
+| Handover/ticket creation | Not attempted because it would write to the unconfirmed database target. | Not verified |
+| Same-chat model recall | Two requests with one `chat_id` returned 200, but the live model did not reproduce a test phrase. Deterministic checkpointer tests confirm prior-turn context is present; generated wording is nondeterministic. | Backend thread wiring verified offline; live semantic recall inconclusive |
+| Rendered UI | Next.js served `/chat` and `/tickets`; the computer-use browser host was unavailable. | Screenshot, viewport, and visual acceptance not verified |
+
+Do not mark W3/W5/W6 live acceptance passed until the intended Pinecone index is confirmed and populated and the intended Neon development database is confirmed and migrated. Do not mark responsive visual acceptance passed without browser/screenshot review. Feature 4's live E1 evaluation remains unevaluated. Feature 7 staff dashboard tasks 9–11 remain deferred until Features 4–8 are merged.
