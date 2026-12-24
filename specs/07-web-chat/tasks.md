@@ -14,7 +14,7 @@ Follow SDD/TDD sequentially. W1–W8 remain mandatory. Use mocked existing FastA
 - [x] **4 — Customer API client:** Added typed calls and safe errors for `POST /api/login`, `POST /api/logout`, `POST /api/chat`, and `GET /api/tickets`. `npm test -- --run tests/customer-api.test.ts` (5 passed), `npm run lint`, and `npm run typecheck` passed. Exact route/payload/auth headers and 401/422/429/network handling verified.
 - [x] **5 — Customer authentication:** Added the sign-in form and app-memory customer session. Generic backend login errors and lockout messages are shown safely; logout calls the backend and clears client session. Focused W1/auth tests passed (4 passed), as did `npm run lint` and `npm run typecheck`.
 - [x] **6 — Customer chat experience:** Added authenticated `/api/chat` turns using a stable `chat_id`, accessible loading, safe errors/retry, per-answer sources, actual ticket confirmation, Talk to a person handover, New chat, and logout clearing. Focused chat plus W2–W4/W6/W7/W8/D3–D5 tests passed: 26 passed, 3 deferred W5 cases skipped. `npm run lint` and `npm run typecheck` passed.
-- [ ] **7 — Customer ticket view:** Implement My tickets using only authenticated `GET /api/tickets` data and actual status/staff reply; include loading, empty, and error states. Verify W5 and D5.
+- [x] **7 — Customer ticket view:** Implemented protected My tickets with authenticated `GET /api/tickets` data, actual status/staff reply, token-isolated state, loading, empty, error/retry, and success states. Complete frontend suite: 68 passed. Lint and typecheck passed.
 - [ ] **8 — Customer quality and regression:** Verify responsive/keyboard/screen-reader behavior, configured-backend-only calls, no key leakage, and no fabricated data; run frontend suite plus lint/typecheck/build and `uv run pytest`.
 - [ ] **9 — Staff RED tests (gated until Features 4–8 are merged):** Add named tests for staff authentication, pending approvals, exact approve/reject reason payloads, actual ticket triage fields, recorded refunds, log summary, and independent loading/empty/error states.
 - [ ] **10 — Staff dashboard (same gate):** Implement responsive collapsible staff navigation and approval, ticket, refund, and activity views using only existing staff endpoints. Approval/rejection dialogs require a reason. Do not claim ticket reply/status operations, refund-ticket review, staff logout revocation, or unavailable status fields.
@@ -73,3 +73,10 @@ For each task, record the relevant focused tests and acceptance criteria in its 
 - Rendered exact returned source strings and only the returned `{ticket_id, status}` ticket projection. The handover action sends the supported “talk to a person” phrase through the same customer endpoint; the page has no staff approval controls.
 - New chat rotates the opaque chat ID and clears visible messages; logout revokes and clears the session and conversation.
 - Verification: focused chat/RED selection 26 passed and 3 W5 cases skipped for task 7; frontend lint and TypeScript typecheck passed.
+
+### Task 7 — Customer ticket view
+
+- Added protected `/tickets`, which shares the in-memory customer sign-in and calls only authenticated `GET /api/tickets`.
+- Each record shows only returned ticket ID, status, summary, and optional staff reply. No fabricated ticket/refund/order fields or counts are shown.
+- Added distinct skeleton loading, empty, safe error with retry, and returned-record states. Ticket query state is keyed to the active token/request so another session's records are not displayed during a change or retry.
+- Verification: complete frontend suite 68 passed; frontend lint and TypeScript typecheck passed.

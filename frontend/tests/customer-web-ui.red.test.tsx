@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ChatPage from "../app/chat/page";
+import TicketsPage from "../app/tickets/page";
 import { CustomerSessionProvider } from "../lib/customer-session";
 
 const apiBase = "http://127.0.0.1:8000";
@@ -23,12 +24,20 @@ async function renderChat(): Promise<void> {
   );
 }
 
-async function signInCurrentCustomer(): Promise<void> {
+async function renderTickets(): Promise<void> {
+  render(
+    <CustomerSessionProvider>
+      <TicketsPage />
+    </CustomerSessionProvider>,
+  );
+}
+
+async function signInCurrentCustomer(heading: RegExp = /how can we help/i): Promise<void> {
   const user = userEvent.setup();
   await user.type(screen.getByRole("textbox", { name: /customer id/i }), "C-TEST-01");
   await user.type(screen.getByRole("textbox", { name: /last four phone digits/i }), "1234");
   await user.click(screen.getByRole("button", { name: /log in/i }));
-  await screen.findByRole("heading", { name: /how can we help/i });
+  await screen.findByRole("heading", { name: heading });
 }
 
 async function renderAuthenticatedChat(): Promise<void> {
@@ -154,8 +163,10 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("W5 AC-W5 provides a My tickets view for actual customer ticket records", async () => {
-    await renderAuthenticatedChat();
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input) === `${apiBase}/api/login`) {
+        return jsonResponse({ token: "customer-test-session", customer_id: "C-TEST-01", name: "Fictional Customer" });
+      }
       if (String(input) === `${apiBase}/api/tickets`) {
         return jsonResponse({ tickets: [{
           ticket_id: "T-RED-0002",
@@ -166,20 +177,46 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
       }
       return jsonResponse({ chat_id: "chat-red-1", reply: "Ready.", sources: [], ticket: null });
     });
-    const ticketsLink = screen.getByRole("link", { name: /^my tickets$/i });
-    await userEvent.setup().click(ticketsLink);
+    await renderTickets();
+    await signInCurrentCustomer(/my tickets/i);
     expect(await screen.findByRole("heading", { name: /my tickets/i })).toBeInTheDocument();
     expect(screen.getByText("T-RED-0002")).toBeInTheDocument();
-    expect(screen.getByText("waiting_on_customer")).toBeInTheDocument();
+    expect(screen.getByText(/status:\s*waiting_on_customer/i)).toBeInTheDocument();
     expect(screen.getByText("A fictional staff reply")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(`${apiBase}/api/tickets`, expect.any(Object));
+  });
+
+  it("W5 AC-W5 protects the customer ticket route until backend sign-in succeeds", async () => {
+    await renderTickets();
+    expect(screen.getByRole("heading", { name: /sign in/i })).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("W5 AC-W5 announces ticket loading and then renders the returned records", async () => {
+    let release: ((value: Response) => void) | undefined;
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input) === `${apiBase}/api/login`) {
+        return jsonResponse({ token: "customer-test-session", customer_id: "C-TEST-01", name: "Fictional Customer" });
+      }
+      if (String(input) === `${apiBase}/api/tickets`) {
+        return new Promise((resolve) => { release = resolve; });
+      }
+      return jsonResponse({ ok: true });
+    });
+    await renderTickets();
+    await signInCurrentCustomer(/my tickets/i);
+    expect(screen.getByRole("status")).toHaveTextContent(/loading your tickets/i);
+    release?.(jsonResponse({ tickets: [{ ticket_id: "T-RED-0003", status: "open", summary: "Loading resolved" }] }));
+    expect(await screen.findByText("T-RED-0003")).toBeInTheDocument();
   });
 
   it.each(["empty", "error"] as const)(
     "W5 AC-W5 shows a distinct customer ticket %s state",
     async (state) => {
-      await renderAuthenticatedChat();
       vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+        if (String(input) === `${apiBase}/api/login`) {
+          return jsonResponse({ token: "customer-test-session", customer_id: "C-TEST-01", name: "Fictional Customer" });
+        }
         if (String(input) === `${apiBase}/api/tickets`) {
           return state === "empty"
             ? jsonResponse({ tickets: [] })
@@ -187,7 +224,8 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
         }
         return jsonResponse({ chat_id: "chat-red-1", reply: "Ready.", sources: [], ticket: null });
       });
-      await userEvent.setup().click(screen.getByRole("link", { name: /^my tickets$/i }));
+      await renderTickets();
+      await signInCurrentCustomer(/my tickets/i);
       if (state === "empty") {
         expect(await screen.findByText(/no tickets/i)).toBeInTheDocument();
       } else {

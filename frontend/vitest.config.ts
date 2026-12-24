@@ -16,5 +16,8 @@ export default defineConfig({
     include: ["tests/**/*.test.{ts,tsx}"],
     clearMocks: true,
     restoreMocks: true,
+    // Next App Router and JSDOM interactions are slower when the full suite runs in parallel on Windows.
+    testTimeout: 15_000,
+    hookTimeout: 15_000,
   },
 });
