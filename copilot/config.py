@@ -23,6 +23,18 @@ def store_today() -> str:
     return os.getenv("STORE_TODAY", "2026-12-21")
 
 
+def get_staff_credentials() -> tuple[str, str] | None:
+    """Read optional staff credentials without including them in general settings."""
+    load_dotenv()
+    username = os.getenv("STAFF_USERNAME", "").strip()
+    password = os.getenv("STAFF_PASSWORD", "")
+    if not username and not password.strip():
+        return None
+    if not username or not password.strip():
+        raise RuntimeError("STAFF_USERNAME and STAFF_PASSWORD must both be configured.")
+    return username, password
+
+
 def get_model() -> BaseChatModel:
     """Create the configured OpenAI chat model with retries and rate limiting."""
     load_dotenv()

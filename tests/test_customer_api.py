@@ -44,9 +44,10 @@ def app_module():
 
 def make_customer_app(tmp_path: Path, model: FakeChatModel | None = None, *,
                       max_messages: int | None = None, frontend_origin: str | None = None,
-                      search: FakeSearch | None = None, desk: FakeDesk | None = None):
+                      search: FakeSearch | None = None, desk: FakeDesk | None = None,
+                      staff_credentials: tuple[str, str] | None = None):
     """Inject only offline fakes, including the not-yet-implemented Feature 6 boundary."""
-    return app_module().create_app(
+    app_settings: dict[str, Any] = dict(
         model=model or FakeChatModel(replies=[]),
         store=Store(data_dir=DATA),
         desk=desk or FakeDesk(),
@@ -56,6 +57,9 @@ def make_customer_app(tmp_path: Path, model: FakeChatModel | None = None, *,
         frontend_origin=frontend_origin,
         max_messages=max_messages,
     )
+    if staff_credentials is not None:
+        app_settings["staff_credentials"] = staff_credentials
+    return app_module().create_app(**app_settings)
 
 
 def login(client: TestClient, customer_id: str = "C-101", last4: str = "4567") -> str:
@@ -110,8 +114,9 @@ def test_A8a_customer_api_exposes_only_documented_routes_and_schemas(tmp_path: P
         ("/api/chat", "POST"), ("/api/tickets", "GET"),
     }
     assert expected <= routes
-    customer_routes = {(path, method) for path, method in routes if path.startswith("/api/")}
-    assert customer_routes == expected
+    approved_staff_login = {("/api/staff/login", "POST")}
+    api_routes = {(path, method) for path, method in routes if path.startswith("/api/")}
+    assert api_routes == expected | approved_staff_login
 
 
 def test_A8b_invalid_customer_request_is_rejected_before_agent_call(tmp_path: Path) -> None:

@@ -23,7 +23,8 @@ from langgraph.config import get_config
 from langgraph.checkpoint.memory import InMemorySaver
 
 from copilot.store import normalize_order_id
-from copilot.triage import LEGAL_PUBLIC_TERMS, SAFETY_TERMS, triage_message
+from copilot.tickets import detect_handover
+from copilot.triage import triage_message
 from copilot.logs import log_event
 from copilot.safety import check_input, mask_pii
 
@@ -152,13 +153,7 @@ class _CustomerToolFailureMiddleware(AgentMiddleware):
         except (TypeError, json.JSONDecodeError):
             payload = {}
         if isinstance(payload, dict):
-            if name == "create_ticket" and payload.get("ok") and payload.get("ticket_id"):
-                log_event(
-                    self.log_path, "ticket_created", customer_id=customer_id,
-                    ticket_id=payload["ticket_id"], reason=request.tool_call.get("args", {}).get("reason", ""),
-                    priority=payload.get("priority", "normal"),
-                )
-            elif name == "request_refund" and payload.get("result") == "paid":
+            if name == "request_refund" and payload.get("result") == "paid":
                 log_event(
                     self.log_path, "refund_paid", customer_id=customer_id,
                     refund_id=payload.get("refund_id", ""), amount=payload.get("amount", 0),
@@ -169,29 +164,6 @@ class _CustomerToolFailureMiddleware(AgentMiddleware):
                     ticket_id=payload.get("ticket_id", ""), amount=payload.get("amount", 0),
                 )
         return result
-
-_HUMAN_HANDOVER_PHRASES = (
-    "human", "real person", "talk to someone", "talk to a person", "customer care",
-    "manager", "agent se baat", "insaan se baat", "kisi se baat", "banday se baat",
-)
-
-
-def detect_handover(message: str) -> str | None:
-    """Return an approved T4 handover reason for deterministic customer phrases."""
-    normalized = " ".join(message.casefold().split())
-    if _has_term(normalized, SAFETY_TERMS):
-        return "safety"
-    if _has_term(normalized, LEGAL_PUBLIC_TERMS):
-        return "legal"
-    if any(" " + phrase + " " in " " + normalized + " " for phrase in _HUMAN_HANDOVER_PHRASES):
-        return "asked_for_human"
-    return None
-
-
-def _has_term(normalized_message: str, terms: tuple[str, ...]) -> bool:
-    pattern = r"(?<!\w)(?:" + "|".join(re.escape(term) for term in terms) + r")(?!\w)"
-    return re.search(pattern, normalized_message) is not None
-
 
 @dataclass(frozen=True)
 class CustomerContext:
@@ -241,6 +213,7 @@ def _create_customer_ticket(
     *, model: Any, desk: Any, customers: dict[str, dict[str, Any]],
     customer_id: str, reason: str, summary: str,
     order_id: str | None = None,
+    refund: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Triage a handover and use the injected Feature 6 desk contract."""
     safe_summary = " ".join(summary.split())[:200] or "Customer support request"
@@ -252,17 +225,26 @@ def _create_customer_ticket(
     priority_rank = {"low": 0, "normal": 1, "high": 2, "urgent": 3}
     priority = default_priority
     triaged_order_id = order_id
+    language: str | None = None
+    needs_human: bool | None = None
     try:
         triage = triage_message(safe_summary, model)
-        category = triage.category
+        triaged_category = triage.category
         candidate_order_id = triage.order_id or order_id
-        triaged_order_id = (
+        safe_order_id = (
             _owned_order_id(customers, customer_id, candidate_order_id)
             if candidate_order_id else None
         )
+        triaged_priority = priority
         if priority_rank.get(triage.priority, 0) > priority_rank[default_priority]:
-            priority = triage.priority
-        safe_summary = triage.summary or safe_summary
+            triaged_priority = triage.priority
+        triaged_summary = triage.summary or safe_summary
+        language = triage.language
+        needs_human = triage.needs_human
+        category = triaged_category
+        priority = triaged_priority
+        triaged_order_id = safe_order_id
+        safe_summary = triaged_summary
     except Exception:
         # The technical contract requires preserving the handover on triage failure.
         pass
@@ -274,6 +256,9 @@ def _create_customer_ticket(
         priority=priority,
         order_id=triaged_order_id,
         chat_summary=safe_summary,
+        language=language,
+        needs_human=needs_human,
+        refund=refund,
     )
 
 
@@ -345,10 +330,22 @@ def _customer_tools(
             return _json({"result": "refused", "message": str(decision.get("message", "Refund not eligible."))})
         amount = decision.get("amount", 0)
         if amount <= 1000:
-            payment = store.issue_refund(canonical, sku, reason)
+            payment = store.issue_refund(canonical, sku, reason, customer_id=customer_id)
             if not payment.get("ok"):
                 return _json({"result": "refused", "message": str(payment.get("error", "Refund not eligible."))})
             return _json({"result": "paid", "refund_id": payment["refund_id"], "amount": payment["amount"]})
+        canonical_sku = sku
+        get_order = getattr(store, "get_order", None)
+        if callable(get_order):
+            order = get_order(canonical)
+            if isinstance(order, dict):
+                matched_item = next(
+                    (item for item in order.get("items", [])
+                     if item.get("sku", "").casefold() == sku.casefold()),
+                    None,
+                )
+                if matched_item is not None:
+                    canonical_sku = matched_item["sku"]
         ticket = _create_customer_ticket(
             model=model,
             desk=desk,
@@ -357,6 +354,11 @@ def _customer_tools(
             reason="refund_review",
             summary=f"Refund review for order {canonical}, item {sku}: {reason}",
             order_id=canonical,
+            refund={
+                "sku": canonical_sku,
+                "amount": amount,
+                "refund_reason": re.sub(r"[ -]+", "_", reason.strip().casefold()),
+            },
         )
         if not ticket.get("ok"):
             return _json({"result": "refused", "message": "The refund review ticket could not be created."})

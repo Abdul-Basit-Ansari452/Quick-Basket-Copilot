@@ -26,3 +26,6 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
+markers = [
+    "local_postgres: opt-in integration test for a disposable local PostgreSQL database only",
+]
