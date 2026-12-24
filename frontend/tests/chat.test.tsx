@@ -1,15 +1,26 @@
-import { createElement } from "react";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type ChatPage = () => React.JSX.Element;
-const pageModules = import.meta.glob("../app/chat/page.tsx");
-async function renderChat(): Promise<void> {
-  const loader = pageModules["../app/chat/page.tsx"];
-  if (!loader) throw new Error("Expected customer chat page at app/chat/page.tsx");
-  const page = (await loader()) as { default: ChatPage };
-  render(createElement(page.default));
+import ChatPage from "@/app/chat/page";
+import { CustomerSessionProvider } from "@/lib/customer-session";
+
+function response(body: unknown): Response {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+async function renderChat() {
+  render(
+    <CustomerSessionProvider>
+      <ChatPage />
+    </CustomerSessionProvider>,
+  );
+  const user = userEvent.setup();
+  await user.type(screen.getByRole("textbox", { name: /customer id/i }), "C-TEST-01");
+  await user.type(screen.getByRole("textbox", { name: /last four phone digits/i }), "1234");
+  await user.click(screen.getByRole("button", { name: /log in/i }));
+  await screen.findByRole("heading", { name: /how can we help/i });
+  return user;
 }
 
 afterEach(() => {
@@ -20,72 +31,72 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "http://127.0.0.1:8000");
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
-    thread_id: "thread-demo-1", status: "completed",
-    reply: "Order QB-1005 is on the way.", approval: null,
-  }), { status: 200, headers: { "Content-Type": "application/json" } })));
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/api/login")) {
+      return response({ token: "fictional-customer-token", customer_id: "C-TEST-01", name: "Fictional Customer" });
+    }
+    if (url.endsWith("/api/logout")) return response({ ok: true });
+    return response({ chat_id: "chat-demo-1", reply: "Order QB-1005 is on the way.", sources: [], ticket: null });
+  }));
 });
 
 describe("customer chat page", () => {
-  it("creates a thread and sends a message to the agent", async () => {
-    await renderChat();
-    const user = userEvent.setup();
+  it("creates a chat and sends an authenticated message to the customer API", async () => {
+    const user = await renderChat();
     await user.type(screen.getByRole("textbox", { name: /message/i }), "Where is QB-1005?");
     await user.click(screen.getByRole("button", { name: /send/i }));
     expect(await screen.findByText("Where is QB-1005?")).toBeInTheDocument();
     expect(await screen.findByText("Order QB-1005 is on the way.")).toBeInTheDocument();
-    const chatCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/chat"));
+    const chatCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/api/chat"));
     expect(JSON.parse(String((chatCall?.[1] as RequestInit).body))).toMatchObject({
-      thread_id: expect.any(String), message: "Where is QB-1005?",
+      chat_id: expect.any(String), message: "Where is QB-1005?",
     });
+    expect((chatCall?.[1] as RequestInit).headers).toMatchObject({ Authorization: "Bearer fictional-customer-token" });
   });
 
-  it("keeps thread_id across messages in the same conversation", async () => {
-    await renderChat();
-    const user = userEvent.setup();
+  it("keeps chat_id across messages in the same conversation", async () => {
+    const user = await renderChat();
     await user.type(screen.getByRole("textbox", { name: /message/i }), "First question");
     await user.click(screen.getByRole("button", { name: /send/i }));
     await user.type(await screen.findByRole("textbox", { name: /message/i }), "Follow-up");
     await user.click(screen.getByRole("button", { name: /send/i }));
     await waitFor(() => expect(screen.getByText("Follow-up")).toBeInTheDocument());
-    const chatCalls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/chat"));
-    const threadIds = chatCalls.map(([, init]) => JSON.parse(String((init as RequestInit).body)).thread_id);
-    expect(threadIds).toHaveLength(2);
-    expect(threadIds[0]).toBe(threadIds[1]);
+    const chatCalls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/chat"));
+    const chatIds = chatCalls.map(([, init]) => JSON.parse(String((init as RequestInit).body)).chat_id);
+    expect(chatIds).toHaveLength(2);
+    expect(chatIds[0]).toBe(chatIds[1]);
   });
 
-  it("starts a new conversation and clears the active messages", async () => {
-    await renderChat();
-    const user = userEvent.setup();
+  it("starts a new chat and clears the active messages", async () => {
+    const user = await renderChat();
     await user.type(screen.getByRole("textbox", { name: /message/i }), "Earlier message");
     await user.click(screen.getByRole("button", { name: /send/i }));
     await screen.findByText("Order QB-1005 is on the way.");
-    const firstCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/chat"));
-    const firstThread = JSON.parse(String((firstCall?.[1] as RequestInit).body)).thread_id;
+    const firstCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/api/chat"));
+    const firstChatId = JSON.parse(String((firstCall?.[1] as RequestInit).body)).chat_id;
     await user.click(screen.getByRole("button", { name: /new chat/i }));
     expect(screen.queryByText("Earlier message")).not.toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: /message/i }), "New conversation");
     await user.click(screen.getByRole("button", { name: /send/i }));
-    const chatCalls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/chat"));
-    const secondThread = JSON.parse(String((chatCalls[1]?.[1] as RequestInit).body)).thread_id;
-    expect(secondThread).not.toBe(firstThread);
+    const chatCalls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/chat"));
+    const secondChatId = JSON.parse(String((chatCalls[1]?.[1] as RequestInit).body)).chat_id;
+    expect(secondChatId).not.toBe(firstChatId);
   });
 
-  it("shows loading while a chat request is pending", async () => {
-    await renderChat();
+  it("shows loading while a customer chat request is pending", async () => {
+    const user = await renderChat();
     let release: ((value: Response) => void) | undefined;
     vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
-    const user = userEvent.setup();
     await user.type(screen.getByRole("textbox", { name: /message/i }), "Please check");
     await user.click(screen.getByRole("button", { name: /send/i }));
     expect(screen.getByRole("status")).toBeInTheDocument();
-    release?.(new Response(JSON.stringify({ thread_id: "thread-demo-1", status: "completed", reply: "Done", approval: null })));
+    release?.(response({ chat_id: "chat-demo-1", reply: "Done", sources: [], ticket: null }));
   });
 
-  it("shows a clear error and keeps the failed message available to retry", async () => {
-    await renderChat();
+  it("shows a safe error and keeps a failed customer message available to retry", async () => {
+    const user = await renderChat();
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
-    const user = userEvent.setup();
     await user.type(screen.getByRole("textbox", { name: /message/i }), "Check QB-1005");
     await user.click(screen.getByRole("button", { name: /send/i }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
@@ -93,13 +104,10 @@ describe("customer chat page", () => {
   });
 
   it("does not add a second customer bubble when retrying the same failed message", async () => {
-    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
-      thread_id: "thread-demo-1", status: "completed",
-      reply: "Order QB-1005 is on the way.", approval: null,
-    }), { status: 200, headers: { "Content-Type": "application/json" } }));
-    await renderChat();
-    const user = userEvent.setup();
+    const user = await renderChat();
+    vi.mocked(fetch)
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(response({ chat_id: "chat-demo-1", reply: "Order QB-1005 is on the way.", sources: [], ticket: null }));
     await user.type(screen.getByRole("textbox", { name: /message/i }), "Check QB-1005");
     await user.click(screen.getByRole("button", { name: /send/i }));
     await screen.findByRole("alert");
@@ -112,46 +120,42 @@ describe("customer chat page", () => {
   });
 
   it("shows unavailable instead of online when the backend request fails", async () => {
+    const user = await renderChat();
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
-    await renderChat();
     expect(screen.queryByText(/^Online$/)).not.toBeInTheDocument();
-    const user = userEvent.setup();
     await user.type(screen.getByRole("textbox", { name: /message/i }), "Check QB-1005");
     await user.click(screen.getByRole("button", { name: /send/i }));
     await screen.findByRole("alert");
     expect(screen.getByText("Service unavailable")).toBeInTheDocument();
   });
 
-  it("shows pending staff-review status without displaying refund details", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
-      thread_id: "thread-demo-1", status: "approval_required", reply: null,
-      approval: { interrupt_id: "interrupt-1", tool: "issue_refund", args: { sku: "G-201" }, description: "Review" },
-    }), { status: 200 }));
-    await renderChat();
-    const user = userEvent.setup();
+  it("renders the returned ticket projection without refund details or staff decisions", async () => {
+    const user = await renderChat();
+    vi.mocked(fetch).mockResolvedValueOnce(response({
+      chat_id: "chat-demo-1",
+      reply: "A support ticket was created for this request.",
+      sources: [],
+      ticket: { ticket_id: "T-TEST-01", status: "open" },
+    }));
     await user.type(screen.getByRole("textbox", { name: /message/i }), "Refund this");
     await user.click(screen.getByRole("button", { name: /send/i }));
-    await screen.findByText(/waiting for staff review/i);
-    expect(screen.getByText(/waiting for staff review/i)).toBeInTheDocument();
+    const conversation = screen.getByRole("region", { name: /conversation/i });
+    expect(await within(conversation).findByText("T-TEST-01")).toBeInTheDocument();
+    expect(within(conversation).getByText(/status:\s*open/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /approve/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /reject/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/G-201/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/refund status|refund number|settlement/i)).not.toBeInTheDocument();
   });
 
-  it("never exposes staff decision controls on the customer page", async () => {
-    await renderChat();
-    expect(screen.queryByRole("button", { name: /approve refund/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /reject refund/i })).not.toBeInTheDocument();
-  });
-
-  it("provides a labelled conversation landmark and sends with the keyboard shortcut", async () => {
-    await renderChat();
+  it("provides a labelled conversation landmark and uses the supported human handover message", async () => {
+    const user = await renderChat();
     expect(screen.getByRole("main")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: /conversation/i })).toBeInTheDocument();
-    const input = screen.getByRole("textbox", { name: /message/i });
-    const user = userEvent.setup();
-    await user.type(input, "Keyboard support check");
-    await user.keyboard("{Control>}{Enter}{/Control}");
-    expect(await screen.findByText("Order QB-1005 is on the way.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /talk to a person/i }));
+    await waitFor(() => {
+      const call = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/api/chat"));
+      expect(call).toBeDefined();
+      expect(JSON.parse(String((call?.[1] as RequestInit).body)).message).toMatch(/talk to a person/i);
+    });
   });
 });

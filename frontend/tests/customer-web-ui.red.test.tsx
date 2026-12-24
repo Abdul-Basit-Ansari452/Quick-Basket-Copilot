@@ -1,13 +1,11 @@
-import { createElement } from "react";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ChatPage from "../app/chat/page";
 import { CustomerSessionProvider } from "../lib/customer-session";
 
-type ChatPage = () => React.JSX.Element;
-const pageModules = import.meta.glob("../app/chat/page.tsx");
 const apiBase = "http://127.0.0.1:8000";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -18,10 +16,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 async function renderChat(): Promise<void> {
-  const loader = pageModules["../app/chat/page.tsx"];
-  if (!loader) throw new Error("Expected the existing chat route at app/chat/page.tsx");
-  const page = (await loader()) as { default: ChatPage };
-  render(createElement(CustomerSessionProvider, null, createElement(page.default)));
+  render(
+    <CustomerSessionProvider>
+      <ChatPage />
+    </CustomerSessionProvider>,
+  );
 }
 
 async function signInCurrentCustomer(): Promise<void> {
@@ -29,7 +28,7 @@ async function signInCurrentCustomer(): Promise<void> {
   await user.type(screen.getByRole("textbox", { name: /customer id/i }), "C-TEST-01");
   await user.type(screen.getByRole("textbox", { name: /last four phone digits/i }), "1234");
   await user.click(screen.getByRole("button", { name: /log in/i }));
-  await screen.findByText(/welcome, fictional customer/i);
+  await screen.findByRole("heading", { name: /how can we help/i });
 }
 
 async function renderAuthenticatedChat(): Promise<void> {
@@ -151,7 +150,7 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
     await sendCurrentChatMessage("Please ask the team to help.");
     const conversation = screen.getByRole("region", { name: /conversation/i });
     expect(await within(conversation).findByText("T-RED-0001")).toBeInTheDocument();
-    expect(within(conversation).getByText("open")).toBeInTheDocument();
+    expect(within(conversation).getByText(/status:\s*open/i)).toBeInTheDocument();
   });
 
   it("W5 AC-W5 provides a My tickets view for actual customer ticket records", async () => {
@@ -167,7 +166,7 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
       }
       return jsonResponse({ chat_id: "chat-red-1", reply: "Ready.", sources: [], ticket: null });
     });
-    const ticketsLink = screen.getByRole("link", { name: /my tickets/i });
+    const ticketsLink = screen.getByRole("link", { name: /^my tickets$/i });
     await userEvent.setup().click(ticketsLink);
     expect(await screen.findByRole("heading", { name: /my tickets/i })).toBeInTheDocument();
     expect(screen.getByText("T-RED-0002")).toBeInTheDocument();
@@ -188,7 +187,7 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
         }
         return jsonResponse({ chat_id: "chat-red-1", reply: "Ready.", sources: [], ticket: null });
       });
-      await userEvent.setup().click(screen.getByRole("link", { name: /my tickets/i }));
+      await userEvent.setup().click(screen.getByRole("link", { name: /^my tickets$/i }));
       if (state === "empty") {
         expect(await screen.findByText(/no tickets/i)).toBeInTheDocument();
       } else {

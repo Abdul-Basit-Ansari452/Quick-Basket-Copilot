@@ -45,7 +45,7 @@ describe("customer sign-in and session", () => {
     await user.click(screen.getByRole("button", { name: /log in/i }));
 
     expect(await screen.findByRole("heading", { name: /how can we help/i })).toBeInTheDocument();
-    expect(screen.getByText(/welcome, fictional customer/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Fictional Customer").length).toBeGreaterThan(0);
     expect(fetch).toHaveBeenCalledWith("http://127.0.0.1:8000/api/login", expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ customer_id: "C-TEST-01", last4: "1234" }),

@@ -13,7 +13,7 @@ Follow SDD/TDD sequentially. W1–W8 remain mandatory. Use mocked existing FastA
 - [x] **3 — Design foundation:** Added exact approved CSS variable/Tailwind tokens, accessible semantic colors, Geist/Inter system typography without remote font fetch, a customer-only responsive shell, and restrained visual effects. `npm test -- --run tests/customer-shell.test.tsx` (2 passed), `npm run lint`, and `npm run typecheck` passed. D1, D2, and D4 verified.
 - [x] **4 — Customer API client:** Added typed calls and safe errors for `POST /api/login`, `POST /api/logout`, `POST /api/chat`, and `GET /api/tickets`. `npm test -- --run tests/customer-api.test.ts` (5 passed), `npm run lint`, and `npm run typecheck` passed. Exact route/payload/auth headers and 401/422/429/network handling verified.
 - [x] **5 — Customer authentication:** Added the sign-in form and app-memory customer session. Generic backend login errors and lockout messages are shown safely; logout calls the backend and clears client session. Focused W1/auth tests passed (4 passed), as did `npm run lint` and `npm run typecheck`.
-- [ ] **6 — Customer chat experience:** Implement chat bubbles, same-chat memory via `chat_id`, loading/typing state, send lockout, sources, actual ticket confirmation, Talk to a person handover, and New chat. Verify W2–W4, W6, and W7.
+- [x] **6 — Customer chat experience:** Added authenticated `/api/chat` turns using a stable `chat_id`, accessible loading, safe errors/retry, per-answer sources, actual ticket confirmation, Talk to a person handover, New chat, and logout clearing. Focused chat plus W2–W4/W6/W7/W8/D3–D5 tests passed: 26 passed, 3 deferred W5 cases skipped. `npm run lint` and `npm run typecheck` passed.
 - [ ] **7 — Customer ticket view:** Implement My tickets using only authenticated `GET /api/tickets` data and actual status/staff reply; include loading, empty, and error states. Verify W5 and D5.
 - [ ] **8 — Customer quality and regression:** Verify responsive/keyboard/screen-reader behavior, configured-backend-only calls, no key leakage, and no fabricated data; run frontend suite plus lint/typecheck/build and `uv run pytest`.
 - [ ] **9 — Staff RED tests (gated until Features 4–8 are merged):** Add named tests for staff authentication, pending approvals, exact approve/reject reason payloads, actual ticket triage fields, recorded refunds, log summary, and independent loading/empty/error states.
@@ -65,3 +65,11 @@ For each task, record the relevant focused tests and acceptance criteria in its 
 - Added an accessible sign-in screen with customer ID and four-digit input, disabled/in-progress feedback, generic unauthorized text, and safe rate-limit feedback from the API client.
 - The chat route now renders a sign-in gate when no customer session exists and the authenticated customer shell after successful login. Logout calls the existing revocation endpoint and clears session state even if the service request fails.
 - Verification: focused W1 and auth/logout tests 4 passed; frontend lint and TypeScript typecheck passed.
+
+### Task 6 — Customer chat experience
+
+- Replaced the legacy staff-only `/chat` call with authenticated `POST /api/chat` using `{chat_id, message}` and the backend-issued customer bearer token.
+- Added accessible message bubbles and typing status; Send is disabled while pending. Failed messages retain their draft and retry does not duplicate the customer bubble. Service status becomes Online only after a successful chat response.
+- Rendered exact returned source strings and only the returned `{ticket_id, status}` ticket projection. The handover action sends the supported “talk to a person” phrase through the same customer endpoint; the page has no staff approval controls.
+- New chat rotates the opaque chat ID and clears visible messages; logout revokes and clears the session and conversation.
+- Verification: focused chat/RED selection 26 passed and 3 W5 cases skipped for task 7; frontend lint and TypeScript typecheck passed.
