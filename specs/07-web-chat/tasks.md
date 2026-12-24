@@ -11,7 +11,7 @@ Follow SDD/TDD sequentially. W1–W8 remain mandatory. Use mocked existing FastA
 - [x] **1 — Contract and baseline review:** Re-read W1–W8, inspect current frontend routes/components and Pydantic responses, confirm API base/CORS, and record the staff dashboard sequencing gate. `specs/07-web-chat/` is canonical; no `specs/07-web-ui/` directory or references were found. No endpoints or response fields were added.
 - [x] **2 — Customer RED tests:** Added 20 named mocked cases for W1–W8 and D1–D5 in `frontend/tests/customer-web-ui.red.test.tsx`. Full RED run: 13 new failures and 45 passing tests (38 existing plus 7 new); commit `6ba32e1`. No collection errors or external calls.
 - [x] **3 — Design foundation:** Added exact approved CSS variable/Tailwind tokens, accessible semantic colors, Geist/Inter system typography without remote font fetch, a customer-only responsive shell, and restrained visual effects. `npm test -- --run tests/customer-shell.test.tsx` (2 passed), `npm run lint`, and `npm run typecheck` passed. D1, D2, and D4 verified.
-- [ ] **4 — Customer API client:** Implement typed calls and safe errors for `POST /api/login`, `POST /api/logout`, `POST /api/chat`, and `GET /api/tickets`. Verify URL, payload, bearer header, 401/422/429/network handling, and no service secrets.
+- [x] **4 — Customer API client:** Added typed calls and safe errors for `POST /api/login`, `POST /api/logout`, `POST /api/chat`, and `GET /api/tickets`. `npm test -- --run tests/customer-api.test.ts` (5 passed), `npm run lint`, and `npm run typecheck` passed. Exact route/payload/auth headers and 401/422/429/network handling verified.
 - [ ] **5 — Customer authentication:** Implement sign-in form and app-memory customer session. Show generic login failure, respect lockout responses, and clear state after backend logout. Verify W1 and W7.
 - [ ] **6 — Customer chat experience:** Implement chat bubbles, same-chat memory via `chat_id`, loading/typing state, send lockout, sources, actual ticket confirmation, Talk to a person handover, and New chat. Verify W2–W4, W6, and W7.
 - [ ] **7 — Customer ticket view:** Implement My tickets using only authenticated `GET /api/tickets` data and actual status/staff reply; include loading, empty, and error states. Verify W5 and D5.
@@ -52,3 +52,9 @@ For each task, record the relevant focused tests and acceptance criteria in its 
 - Added the customer-specific responsive shell with Customer chat/My tickets navigation and no staff links or operations. Staff's existing shell remains untouched.
 - Added D1/D2/D4 checks for exact token values, contrast, mobile navigation, accessible labels, and workspace separation.
 - Verification: customer shell tests 2 passed; frontend lint and TypeScript typecheck passed.
+
+### Task 4 — Customer API client
+
+- Added customer request/response types matching `copilot/api.py` exactly, including `chat_id`, source strings, the ticket projection, and customer-visible ticket fields.
+- Added configured-base-URL-only fetch functions. Customer bearer tokens are attached only to protected customer routes; errors use safe UI messages and do not surface backend details.
+- Verification: customer API tests 5 passed; frontend lint and TypeScript typecheck passed.
