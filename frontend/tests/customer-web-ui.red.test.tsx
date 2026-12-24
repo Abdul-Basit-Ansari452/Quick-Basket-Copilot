@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CustomerSessionProvider } from "../lib/customer-session";
 
 type ChatPage = () => React.JSX.Element;
 const pageModules = import.meta.glob("../app/chat/page.tsx");
@@ -20,7 +21,20 @@ async function renderChat(): Promise<void> {
   const loader = pageModules["../app/chat/page.tsx"];
   if (!loader) throw new Error("Expected the existing chat route at app/chat/page.tsx");
   const page = (await loader()) as { default: ChatPage };
-  render(createElement(page.default));
+  render(createElement(CustomerSessionProvider, null, createElement(page.default)));
+}
+
+async function signInCurrentCustomer(): Promise<void> {
+  const user = userEvent.setup();
+  await user.type(screen.getByRole("textbox", { name: /customer id/i }), "C-TEST-01");
+  await user.type(screen.getByRole("textbox", { name: /last four phone digits/i }), "1234");
+  await user.click(screen.getByRole("button", { name: /log in/i }));
+  await screen.findByText(/welcome, fictional customer/i);
+}
+
+async function renderAuthenticatedChat(): Promise<void> {
+  await renderChat();
+  await signInCurrentCustomer();
 }
 
 async function sendCurrentChatMessage(message: string): Promise<void> {
@@ -44,12 +58,22 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", apiBase);
-  vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
-    chat_id: "chat-red-1",
-    reply: "I can help with that QuickBasket question.",
-    sources: [],
-    ticket: null,
-  })));
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith("/api/login")) return jsonResponse({
+      token: "customer-test-session",
+      customer_id: "C-TEST-01",
+      name: "Fictional Customer",
+    });
+    if (url.endsWith("/api/logout")) return jsonResponse({ ok: true });
+    if (url.endsWith("/api/tickets")) return jsonResponse({ tickets: [] });
+    return jsonResponse({
+      chat_id: "chat-red-1",
+      reply: "I can help with that QuickBasket question.",
+      sources: [],
+      ticket: null,
+    });
+  }));
 });
 
 describe("Phase 2 Feature 7 customer web UI RED tests", () => {
@@ -76,9 +100,9 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("W2 AC-W2 renders sent messages, assistant replies, and an announced in-flight state", async () => {
+    await renderAuthenticatedChat();
     let release: ((value: Response) => void) | undefined;
     vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
-    await renderChat();
     await sendCurrentChatMessage("Where is my delivery?");
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /send/i })).toBeDisabled();
@@ -93,7 +117,7 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("W2 AC-W2 reuses one chat_id for consecutive authenticated customer messages", async () => {
-    await renderChat();
+    await renderAuthenticatedChat();
     await sendCurrentChatMessage("First question");
     await sendCurrentChatMessage("Follow-up question");
     const chatCalls = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/chat"));
@@ -104,26 +128,26 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("W3 AC-W3 displays exact knowledge-base source references under the answer", async () => {
+    await renderAuthenticatedChat();
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({
       chat_id: "chat-red-1",
       reply: "Fresh items follow the listed return policy.",
       sources: ["Refund policy › Fresh items"],
       ticket: null,
     }));
-    await renderChat();
     await sendCurrentChatMessage("Can I return a fresh item?");
     const answer = await screen.findByText("Fresh items follow the listed return policy.");
     expect(answer.closest("article")).toHaveTextContent("Refund policy › Fresh items");
   });
 
   it("W4 AC-W4 renders a returned ticket number and status without deriving them from reply text", async () => {
+    await renderAuthenticatedChat();
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({
       chat_id: "chat-red-1",
       reply: "I have sent this to the support team.",
       sources: [],
       ticket: { ticket_id: "T-RED-0001", status: "open" },
     }));
-    await renderChat();
     await sendCurrentChatMessage("Please ask the team to help.");
     const conversation = screen.getByRole("region", { name: /conversation/i });
     expect(await within(conversation).findByText("T-RED-0001")).toBeInTheDocument();
@@ -131,6 +155,7 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("W5 AC-W5 provides a My tickets view for actual customer ticket records", async () => {
+    await renderAuthenticatedChat();
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       if (String(input) === `${apiBase}/api/tickets`) {
         return jsonResponse({ tickets: [{
@@ -142,7 +167,6 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
       }
       return jsonResponse({ chat_id: "chat-red-1", reply: "Ready.", sources: [], ticket: null });
     });
-    await renderChat();
     const ticketsLink = screen.getByRole("link", { name: /my tickets/i });
     await userEvent.setup().click(ticketsLink);
     expect(await screen.findByRole("heading", { name: /my tickets/i })).toBeInTheDocument();
@@ -155,6 +179,7 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   it.each(["empty", "error"] as const)(
     "W5 AC-W5 shows a distinct customer ticket %s state",
     async (state) => {
+      await renderAuthenticatedChat();
       vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
         if (String(input) === `${apiBase}/api/tickets`) {
           return state === "empty"
@@ -163,7 +188,6 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
         }
         return jsonResponse({ chat_id: "chat-red-1", reply: "Ready.", sources: [], ticket: null });
       });
-      await renderChat();
       await userEvent.setup().click(screen.getByRole("link", { name: /my tickets/i }));
       if (state === "empty") {
         expect(await screen.findByText(/no tickets/i)).toBeInTheDocument();
@@ -175,7 +199,7 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   );
 
   it("W6 AC-W6 sends the Talk to a person action through the customer chat flow", async () => {
-    await renderChat();
+    await renderAuthenticatedChat();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /talk to a person/i }));
     await waitFor(() => {
@@ -189,7 +213,7 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("W7 AC-W7 starts a fresh customer chat and clears the previous conversation", async () => {
-    await renderChat();
+    await renderAuthenticatedChat();
     await sendCurrentChatMessage("A message from the prior chat");
     await screen.findByText("I can help with that QuickBasket question.");
     const firstCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/chat"));
@@ -205,7 +229,7 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("W7 AC-W7 logs the customer out and removes the protected chat view", async () => {
-    await renderChat();
+    await renderAuthenticatedChat();
     await userEvent.setup().click(screen.getByRole("button", { name: /log out/i }));
     expect(fetch).toHaveBeenCalledWith(`${apiBase}/api/logout`, expect.objectContaining({
       method: "POST",
@@ -215,10 +239,10 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("W8 AC-W8 sends authenticated chat requests only to the configured customer API route", async () => {
-    await renderChat();
+    await renderAuthenticatedChat();
     await sendCurrentChatMessage("Please check my order.");
     await waitFor(() => expect(fetch).toHaveBeenCalled());
-    const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit];
+    const [url, init] = vi.mocked(fetch).mock.calls.find(([input]) => String(input) === `${apiBase}/api/chat`) as [string, RequestInit];
     expect(url).toBe(`${apiBase}/api/chat`);
     expect(init.method).toBe("POST");
     expect(init.headers).toMatchObject({ Authorization: "Bearer customer-test-session" });
@@ -254,8 +278,8 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("D3 AC-D3 distinguishes a failed request from an empty conversation and preserves the draft", async () => {
+    await renderAuthenticatedChat();
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError("offline"));
-    await renderChat();
     const user = userEvent.setup();
     const message = "A fictional customer support question";
     await user.type(await screen.findByRole("textbox", { name: /message/i }), message);
@@ -266,7 +290,7 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("D4 AC-D4 keeps chat controls labelled and announces conversation updates", async () => {
-    await renderChat();
+    await renderAuthenticatedChat();
     expect(screen.getByRole("main")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: /conversation/i })).toHaveAttribute("aria-live", "polite");
     expect(screen.getByRole("textbox", { name: /message/i })).toBeInTheDocument();
@@ -274,20 +298,20 @@ describe("Phase 2 Feature 7 customer web UI RED tests", () => {
   });
 
   it("D5 AC-D5 shows returned refund-related answer text without inventing structured refund data", async () => {
+    await renderAuthenticatedChat();
     vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({
       chat_id: "chat-red-1",
       reply: "The refund request was refused by the existing refund rules.",
       sources: [],
       ticket: null,
     }));
-    await renderChat();
     await sendCurrentChatMessage("Can you refund this item?");
     expect(await screen.findByText("The refund request was refused by the existing refund rules.")).toBeInTheDocument();
     expect(screen.queryByText(/refund status|refund number|settlement/i)).not.toBeInTheDocument();
   });
 
   it("W6 AC-W6 keeps staff approval controls and staff navigation out of customer chat", async () => {
-    await renderChat();
+    await renderAuthenticatedChat();
     expect(screen.queryByRole("button", { name: /approve|reject/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /staff workspace/i })).not.toBeInTheDocument();
   });

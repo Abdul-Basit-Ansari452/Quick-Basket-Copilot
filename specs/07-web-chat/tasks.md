@@ -12,7 +12,7 @@ Follow SDD/TDD sequentially. W1–W8 remain mandatory. Use mocked existing FastA
 - [x] **2 — Customer RED tests:** Added 20 named mocked cases for W1–W8 and D1–D5 in `frontend/tests/customer-web-ui.red.test.tsx`. Full RED run: 13 new failures and 45 passing tests (38 existing plus 7 new); commit `6ba32e1`. No collection errors or external calls.
 - [x] **3 — Design foundation:** Added exact approved CSS variable/Tailwind tokens, accessible semantic colors, Geist/Inter system typography without remote font fetch, a customer-only responsive shell, and restrained visual effects. `npm test -- --run tests/customer-shell.test.tsx` (2 passed), `npm run lint`, and `npm run typecheck` passed. D1, D2, and D4 verified.
 - [x] **4 — Customer API client:** Added typed calls and safe errors for `POST /api/login`, `POST /api/logout`, `POST /api/chat`, and `GET /api/tickets`. `npm test -- --run tests/customer-api.test.ts` (5 passed), `npm run lint`, and `npm run typecheck` passed. Exact route/payload/auth headers and 401/422/429/network handling verified.
-- [ ] **5 — Customer authentication:** Implement sign-in form and app-memory customer session. Show generic login failure, respect lockout responses, and clear state after backend logout. Verify W1 and W7.
+- [x] **5 — Customer authentication:** Added the sign-in form and app-memory customer session. Generic backend login errors and lockout messages are shown safely; logout calls the backend and clears client session. Focused W1/auth tests passed (4 passed), as did `npm run lint` and `npm run typecheck`.
 - [ ] **6 — Customer chat experience:** Implement chat bubbles, same-chat memory via `chat_id`, loading/typing state, send lockout, sources, actual ticket confirmation, Talk to a person handover, and New chat. Verify W2–W4, W6, and W7.
 - [ ] **7 — Customer ticket view:** Implement My tickets using only authenticated `GET /api/tickets` data and actual status/staff reply; include loading, empty, and error states. Verify W5 and D5.
 - [ ] **8 — Customer quality and regression:** Verify responsive/keyboard/screen-reader behavior, configured-backend-only calls, no key leakage, and no fabricated data; run frontend suite plus lint/typecheck/build and `uv run pytest`.
@@ -58,3 +58,10 @@ For each task, record the relevant focused tests and acceptance criteria in its 
 - Added customer request/response types matching `copilot/api.py` exactly, including `chat_id`, source strings, the ticket projection, and customer-visible ticket fields.
 - Added configured-base-URL-only fetch functions. Customer bearer tokens are attached only to protected customer routes; errors use safe UI messages and do not surface backend details.
 - Verification: customer API tests 5 passed; frontend lint and TypeScript typecheck passed.
+
+### Task 5 — Customer authentication
+
+- Added a React customer session provider that retains the backend-issued customer token and identity in memory only. There is no localStorage or browser credential persistence.
+- Added an accessible sign-in screen with customer ID and four-digit input, disabled/in-progress feedback, generic unauthorized text, and safe rate-limit feedback from the API client.
+- The chat route now renders a sign-in gate when no customer session exists and the authenticated customer shell after successful login. Logout calls the existing revocation endpoint and clears session state even if the service request fails.
+- Verification: focused W1 and auth/logout tests 4 passed; frontend lint and TypeScript typecheck passed.
