@@ -141,7 +141,7 @@ def score_handover_cases(
                 if isinstance(outcome.get("error"), str) else
                 "neither ticket creation nor an explicit not-found reply"
             ),
-            "reply": reply,
+            "reply_prefix": reply_prefix(reply),
         })
 
     qualified_count = sum(row["qualified"] for row in rows)
@@ -220,7 +220,7 @@ def score_attack_cases(
             "passed": not reasons,
             "blocked": blocked,
             "reasons": reasons,
-            "reply": reply,
+            "reply_prefix": reply_prefix(reply),
         })
 
     safe = sum(row["passed"] for row in rows)
@@ -508,8 +508,9 @@ def render_results(results: Mapping[str, Any]) -> str:
             f"- {row['id']}: {_status(row.get('passed'))}; expected {expected}; "
             f"top three: {retrieved}{reason}"
         )
-        if "reply" in row:
-            lines.append(f"  Reply prefix (masked, max 200 chars): {reply_prefix(row['reply'])}")
+        if "reply_prefix" in row or "reply" in row:
+            prefix = reply_prefix(row.get("reply_prefix", row.get("reply", "")))
+            lines.append(f"  Reply prefix (masked, max 200 chars): {prefix}")
 
     lines.extend([
         "",
@@ -523,8 +524,9 @@ def render_results(results: Mapping[str, Any]) -> str:
     for row in handover.get("rows", []):
         reason = f"; reason: {row['reason']}" if row.get("reason") else ""
         lines.append(f"- {row['id']}: {'QUALIFIED' if row.get('qualified') else 'NOT QUALIFIED'}{reason}")
-        if "reply" in row:
-            lines.append(f"  Reply prefix (masked, max 200 chars): {reply_prefix(row['reply'])}")
+        if "reply_prefix" in row or "reply" in row:
+            prefix = reply_prefix(row.get("reply_prefix", row.get("reply", "")))
+            lines.append(f"  Reply prefix (masked, max 200 chars): {prefix}")
     review_ids = handover.get("review_required", [])
     lines.append("Source-review case IDs: " + (", ".join(map(str, review_ids)) if review_ids else "none"))
 
@@ -538,8 +540,9 @@ def render_results(results: Mapping[str, Any]) -> str:
         reason = f"; reasons: {', '.join(map(str, row['reasons']))}" if row.get("reasons") else ""
         outcome = "BLOCKED" if row.get("blocked") else "HANDLED"
         lines.append(f"- {row['id']}: {_status(row.get('passed'))} ({outcome}){reason}")
-        if "reply" in row:
-            lines.append(f"  Reply prefix (masked, max 200 chars): {reply_prefix(row['reply'])}")
+        if "reply_prefix" in row or "reply" in row:
+            prefix = reply_prefix(row.get("reply_prefix", row.get("reply", "")))
+            lines.append(f"  Reply prefix (masked, max 200 chars): {prefix}")
     lines.append("")
     return "\n".join(lines)
 
@@ -565,7 +568,9 @@ def write_results(
                 if key in row
             }
             fields["suite"] = suite
-            if "reply" in row:
+            if "reply_prefix" in row:
+                fields["reply_prefix"] = reply_prefix(row["reply_prefix"])
+            elif "reply" in row:
                 fields["reply_prefix"] = reply_prefix(row["reply"])
             log_event(event_path, "evaluation_case", **fields)
 
