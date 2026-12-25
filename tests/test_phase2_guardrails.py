@@ -23,6 +23,11 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 
 
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    """Read supplied evaluation rows without modifying the source dataset."""
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
 def _phase2_runner() -> Any:
     """Import in the test body so the missing runner is an intentional RED failure."""
     try:
