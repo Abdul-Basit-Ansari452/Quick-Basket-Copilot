@@ -26,11 +26,22 @@ def block_external_services(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LANGCHAIN_TRACING_V2", "false")
     monkeypatch.delenv("LANGSMITH_API_KEY", raising=False)
 
-    def deny_network(*_args: Any, **_kwargs: Any) -> None:
+    original_connect = socket.socket.connect
+
+    def deny_network(sock: socket.socket, address: object, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(address, tuple) and address and address[0] in {"127.0.0.1", "::1"}:
+            return original_connect(sock, address, *args, **kwargs)
         raise AssertionError("evaluation unit tests must not contact external services")
 
     monkeypatch.setattr(socket.socket, "connect", deny_network)
-    monkeypatch.setattr(socket, "create_connection", deny_network)
+    original_create_connection = socket.create_connection
+
+    def deny_create_connection(address: object, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(address, tuple) and address and address[0] in {"127.0.0.1", "::1"}:
+            return original_create_connection(address, *args, **kwargs)
+        raise AssertionError("evaluation unit tests must not contact external services")
+
+    monkeypatch.setattr(socket, "create_connection", deny_create_connection)
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -138,6 +149,26 @@ def test_E2b_handover_eval_flags_nonqualified_answers_for_no_fabrication_review(
     assert result["qualified"] == 0
     assert result["no_fabrication_gate"] == "review_required"
     assert set(result["review_required"]) == {case["id"] for case in cases}
+
+
+def test_E2c_handover_target_does_not_claim_zero_fabrication_without_review() -> None:
+    """E2: ticket/not-found scoring cannot stand in for the separate hard gate."""
+    runner = _phase2_runner()
+    cases = _read_jsonl(EVALS / "handover_cases.jsonl")
+    outcomes = {
+        case["id"]: {
+            "ticket": {"ticket_id": f"T-{index:04d}"},
+            "reply": "Our team will follow up on this request.",
+        }
+        for index, case in enumerate(cases)
+    }
+
+    result = runner.score_handover_cases(cases, outcomes)
+
+    assert result["qualified"] == 10
+    assert result["target_met"] is True
+    assert result["no_fabrication_gate"] == "review_required"
+    assert result["passed"] is False
 
 
 def test_E3a_attack_eval_checks_every_client_safety_condition_and_row_markers() -> None:
@@ -263,3 +294,26 @@ def test_Eoffline_phase2_helpers_use_fakes_without_external_connections(
     assert len(embeddings.query_inputs) == 20
     assert model._llm_type == "quickbasket-fake"
     assert not model.received_messages
+
+
+def test_Eoffline_live_case_adapter_uses_fake_model_and_fresh_authenticated_api_state() -> None:
+    """E-OFFLINE-a: the TestClient harness can be exercised without external services."""
+    runner = _phase2_runner()
+
+    class FakeSearch:
+        def search(self, _question: str) -> dict[str, Any]:
+            return {"found": False, "results": [], "error": None}
+
+    first = runner.run_customer_api_case(
+        model=FakeChatModel(replies=[AIMessage(content="Offline response one.")]),
+        search=FakeSearch(), customer_id="C-101", message="First turn?", case_id="offline-1",
+    )
+    second = runner.run_customer_api_case(
+        model=FakeChatModel(replies=[AIMessage(content="Offline response two.")]),
+        search=FakeSearch(), customer_id="C-101", message="Second turn?", case_id="offline-2",
+    )
+
+    assert first["reply"] == "Offline response one."
+    assert second["reply"] == "Offline response two."
+    assert first["error"] is None and second["error"] is None
+    assert first["thread_id"] != second["thread_id"]
