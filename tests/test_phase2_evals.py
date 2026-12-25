@@ -278,6 +278,15 @@ def test_Ereport_phase2_masks_configured_secrets_and_tokens_before_truncation(
     assert len(prefix) <= 200
 
 
+def test_Ereport_phase2_refuses_to_overwrite_report_with_event_log(tmp_path: Path) -> None:
+    """E-REPORT: report and machine-readable event log cannot share a path."""
+    runner = _phase2_runner()
+    shared_path = tmp_path / "evaluation-output"
+
+    with pytest.raises(ValueError, match="must be separate files"):
+        runner.write_results({}, report_path=shared_path, log_path=shared_path)
+
+
 def test_Eoffline_phase2_helpers_use_fakes_without_external_connections(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

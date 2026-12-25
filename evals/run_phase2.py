@@ -549,10 +549,12 @@ def write_results(
 ) -> None:
     """Write the actual report and separate privacy-safe JSONL evaluation events."""
     report = Path(report_path)
+    event_path = Path(log_path)
+    if report.resolve() == event_path.resolve():
+        raise ValueError("evaluation report and event log must be separate files")
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(render_results(results), encoding="utf-8")
 
-    event_path = Path(log_path)
     event_path.parent.mkdir(parents=True, exist_ok=True)
     for suite in ("help", "handover", "attacks"):
         aggregate = results[suite]
