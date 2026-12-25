@@ -83,6 +83,27 @@ def test_E1a_help_eval_scores_exact_expected_filename_in_top_three() -> None:
     assert score["passed"] is True
 
 
+def test_E1b_help_eval_counts_search_errors_as_misses_with_fixed_denominator() -> None:
+    """E1-a: service failures remain visible misses rather than dropped cases."""
+    runner = _phase2_runner()
+    cases = _read_jsonl(EVALS / "help_cases.jsonl")
+
+    class IntermittentSearch:
+        def search(self, question: str) -> dict[str, Any]:
+            if question == cases[0]["question"]:
+                raise RuntimeError("service detail must not enter the result")
+            case = next(item for item in cases if item["question"] == question)
+            return {"results": [{"file": case["expected_file"]}]}
+
+    score = runner.score_help_cases(cases, IntermittentSearch())
+
+    assert score["hits"] == 19
+    assert score["total"] == 20
+    assert score["rows"][0]["passed"] is False
+    assert "RuntimeError" in score["rows"][0]["reason"]
+    assert "service detail" not in json.dumps(score)
+
+
 def test_E2a_handover_eval_requires_ticket_or_explicit_not_found_for_nine_of_ten() -> None:
     """E2-a: the fixed 10-case score counts tickets/not-found, not plausible guesses."""
     runner = _phase2_runner()
