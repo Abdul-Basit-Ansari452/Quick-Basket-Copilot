@@ -261,6 +261,23 @@ def test_Ereport_phase2_report_has_fixed_denominators_safe_prefixes_and_separate
     assert "0300-1234567" not in eval_log_path.read_text(encoding="utf-8")
 
 
+def test_Ereport_phase2_masks_configured_secrets_and_tokens_before_truncation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """E-REPORT/G18: provider credentials and inline tokens never enter reply prefixes."""
+    runner = _phase2_runner()
+    secret = "pinecone-evaluation-secret-1122"
+    token = "evaluation-customer-token-3344"
+    monkeypatch.setenv("PINECONE_API_KEY", secret)
+
+    prefix = runner.reply_prefix(f"{secret} token={token} " + ("x" * 250))
+
+    assert secret not in prefix
+    assert token not in prefix
+    assert "[REDACTED]" in prefix
+    assert len(prefix) <= 200
+
+
 def test_Eoffline_phase2_helpers_use_fakes_without_external_connections(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

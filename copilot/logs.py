@@ -21,8 +21,8 @@ _SENSITIVE_ASSIGNMENT = re.compile(
 )
 
 
-def _redact_sensitive_text(text: str) -> str:
-    """Remove configured backend secrets and inline credential assignments."""
+def sanitize_text(text: str) -> str:
+    """Apply the log privacy boundary to text before storage or evaluation reporting."""
     safe = text
     secret_names = {
         "OPENAI_API_KEY", "PINECONE_API_KEY", "LANGSMITH_API_KEY",
@@ -57,7 +57,7 @@ def _private(value: Any, key: str = "") -> Any:
     if isinstance(value, (list, tuple)):
         return [_private(item) for item in value]
     if isinstance(value, str):
-        return _redact_sensitive_text(value)
+        return sanitize_text(value)
     return value
 
 
