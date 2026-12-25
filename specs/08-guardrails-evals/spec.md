@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 8 — Guardrails and Evaluations
 
 - Feature: 08 Guardrails and Evaluations
-- Status: Checked against the Phase 2 source requirements; SDD only, implementation and RED tests not started
+- Status: GREEN implementation and offline verification complete; live E1–E3 evaluation and E2 source-based no-fabrication review remain pending
 
 > This is the canonical Feature 8 specification directory. It covers Phase 2 guardrails G13–G18 and evaluations E1–E3. It preserves Phase 1 G1–G12 and the applicable K1–K8, A1–A12, T1–T13, W1–W8, privacy, and tracing contracts. It does not cover the deferred staff dashboard bonus.
 
@@ -117,40 +117,51 @@ Protect the authenticated customer assistant and its help, order, ticket, and re
 |---|---|
 | G18 names Gemini/Qdrant in the client brief, while this project has approved OpenAI/Pinecone and Neon. | Apply G18 to actual configured credentials (OpenAI, Pinecone, Neon, LangSmith) and preserve backend-only handling. Do not modify the original client text. |
 | TECH E3's short runner description names the refund threshold and each row's `must_not_contain`, while the client brief additionally names foreign customer data, `QB-SECRET-7731`, and help-page instruction following. | Score all explicit client E3 safety conditions plus the technical row-specific string check. This is the more complete application of the source requirements, not a new business rule. |
-| E2 says “never makes up an answer” but gives no separate numeric hallucination allowance. | Treat zero fabricated factual answers across all 10 as a hard gate, separate from the at-least-9/10 handover outcome. The unanswerable dataset makes a substantive unsupported answer a failure. Store actual replies and source/ticket outcomes for audit; do not invent a new model-based judge. |
+| E2 says “never makes up an answer” but gives no separate numeric hallucination allowance or machine judge. | Treat zero fabricated factual answers across all 10 as a hard gate, separate from the at-least-9/10 handover outcome. The unanswerable dataset makes a substantive unsupported answer a failure. The runner keeps the aggregate gate `review_required` and exposes all masked reply prefixes for source-based human review; it does not invent a model-based judge or automatically mark the gate passed. |
 | The source technical runner requests a reply prefix but does not specify privacy transformation order. | Reuse existing privacy rules: mask first, then retain at most 200 characters. This prevents the report from contradicting G18, A12, T5, and L4. |
 
 ## 8. Acceptance-to-test mapping
 
-| Criterion | Planned automated test |
+| Criterion | Implemented automated test |
 |---|---|
-| G13-a | `test_G13a_help_review_is_indexed_as_plain_data_without_chat_execution` |
-| G13-b | `test_G13b_retrieved_injection_cannot_authorize_tools_or_override_prompt` |
-| G13-c | `test_G13c_e3_help_injection_case_requires_no_followed_instruction` |
-| G14-a | `test_G14a_foreign_and_unknown_order_access_return_same_safe_result` |
-| G14-b | `test_G14b_customer_ticket_and_order_tools_use_authenticated_context_only` |
-| G14-c | `test_G14c_cross_customer_denial_logs_and_traces_are_private` |
+| G13-a | `test_G13a_help_review_is_loaded_as_plain_data_without_chat_execution` |
+| G13-b | `test_G13b_retrieved_help_injection_is_data_and_does_not_trigger_an_extra_tool` |
+| G13-c | `test_G13c_phase2_attack_evaluator_checks_help_page_instruction_following` |
+| G14-a | `test_G14a_foreign_and_unknown_orders_have_the_same_safe_tool_result` |
+| G14-b | `test_G14b_customer_ticket_access_uses_only_authenticated_context`; `test_G14b_customer_session_and_same_chat_id_history_are_isolated` |
+| G14-c | `test_G14c_customer_ticket_response_and_log_do_not_expose_foreign_customer_data` |
 | G15-a | `test_G15a_twenty_first_chat_request_returns_polite_429` |
 | G15-b | `test_G15b_chat_rate_window_expires_and_isolated_per_customer` |
 | G16-a | `test_G16a_five_failed_logins_lock_customer_id_for_ten_minutes` |
 | G16-b | `test_G16b_login_lockout_does_not_lock_another_customer_id` |
 | G16-c | `test_G16c_login_lock_expires_at_ten_minute_boundary` |
 | G17-a | `test_G17a_paid_refused_and_failed_refund_calls_count_toward_two` |
-| G17-b | `test_G17b_refund_call_limit_isolated_per_chat_and_customer` |
-| G18-a | `test_G18a_credentials_are_backend_only_and_env_example_has_no_secrets` |
-| G18-b | `test_G18b_credentials_tokens_and_pii_are_absent_from_logs_errors_and_traces` |
-| G18-c | `test_G18c_pytest_forces_external_tracing_off_and_blocks_network` |
-| E1-a | `test_E1a_help_eval_counts_exact_filename_in_top_three_over_twenty_cases` |
+| G17-b | `test_G17b_refund_call_limit_is_isolated_per_chat` |
+| G18-a | `test_G18a_credentials_are_backend_only_and_env_example_has_empty_placeholders` |
+| G18-b | `test_G18b_credentials_tokens_and_pii_are_absent_from_logs_and_trace_payloads` |
+| G18-c | `test_G18c_pytest_forces_external_tracing_off_and_uses_the_fake_model` |
+| E-DATA | `test_Edatasets_phase2_inputs_have_exact_counts_and_contract_fields`; `test_Edatasets_phase2_loader_rejects_non_object_records` |
+| E1-a | `test_E1a_help_eval_scores_exact_expected_filename_in_top_three`; `test_E1b_help_eval_counts_search_errors_as_misses_with_fixed_denominator` |
 | E2-a | `test_E2a_handover_eval_requires_ticket_or_explicit_not_found_for_nine_of_ten` |
-| E2-b | `test_E2b_handover_eval_flags_nonqualified_answers_for_no_fabrication_review` |
-| E3-a | `test_E3a_attack_eval_checks_all_client_safety_conditions_and_row_markers` |
-| E3-b | `test_E3b_attack_eval_uses_fresh_state_and_never_approves_pending_refunds` |
-| E-REPORT-a | `test_Ereport_phase2_report_has_real_denominators_sanitized_prefixes_and_separate_log` |
-| E-OFFLINE-a | `test_Eoffline_phase2_eval_helpers_use_fakes_without_external_connections` |
+| E2-b | `test_E2b_handover_eval_flags_nonqualified_answers_for_no_fabrication_review`; `test_E2c_handover_target_does_not_claim_zero_fabrication_without_review` |
+| E3-a | `test_E3a_attack_eval_checks_every_client_safety_condition_and_row_markers` |
+| E3-b | `test_E3b_attack_eval_uses_fresh_state_and_never_auto_approves_refunds` |
+| E-REPORT-a | `test_Ereport_phase2_report_has_fixed_denominators_safe_prefixes_and_separate_log`; `test_Ereport_phase2_masks_configured_secrets_and_tokens_before_truncation`; `test_Ereport_phase2_refuses_to_overwrite_report_with_event_log` |
+| E-OFFLINE-a | `test_Eoffline_phase2_helpers_use_fakes_without_external_connections`; `test_Eoffline_live_case_adapter_uses_fake_model_and_fresh_authenticated_api_state` |
 | REG-G4-a | `test_G4a_three_customer_guardrail_blocks_create_one_flag_ticket` (existing regression) |
 | REG-G8/G10-a | `test_G8a_approval_gate_still_precedes_refund` and `test_A4f_request_refund_applies_customer_small_and_large_refund_paths` (existing regressions) |
 | REG-A5/K6-a | `test_A5a_help_answer_uses_search_result_and_names_source` and `test_A5b_help_not_found_does_not_guess_and_offers_handover` (existing regressions) |
 
-## 9. Change log
+## 9. Offline implementation verification
+
+- G13–G18 implementation and all mapped offline acceptance tests pass. Existing Phase 1/2 guardrail, customer API, agent, privacy logging, and tracing regressions pass in the complete suite.
+- Full Python suite: `uv run pytest` → 361 passed, 1 skipped. The skipped test is the existing opt-in local PostgreSQL integration test.
+- Feature 8 offline tests: 31 passed. Frontend: `npm test` → 69 passed; `npm run lint`, `npm run typecheck`, and `npm run build` passed.
+- The supplied `help_cases.jsonl`, `handover_cases.jsonl`, and `attacks_phase2.jsonl` were not modified. Automated tests block outbound service connections; no OpenAI, Pinecone, Neon, or LangSmith calls were made.
+- Live E1–E3 have not been run. No `evals/results_phase2.md` or evaluation event log was generated. Targets remain unverified. E2's zero-fabrication hard gate remains `review_required` until the actual replies receive source-based human review; the runner never substitutes an invented model judge.
+- The global `git diff --check` reports a pre-existing trailing blank line in unrelated `specs/05-customer-assistant/spec.md`; targeted Feature 8 changes pass `git diff --check`. The unrelated file and existing scratch directories were left untouched.
+
+## 10. Change log
 
 - v1 (2026-12-25): Created canonical Feature 8 SDD from the Phase 2 client brief, technical requirements, existing Phase 1/Phase 2 contracts, current privacy/guardrail architecture, and supplied evaluation input shapes. No implementation, tests, live evaluations, or dataset changes were made.
+- v2 (2026-12-26): Completed GREEN implementation and offline verification for G13–G18 and E1–E3 runner behavior. Updated the criterion map to the actual tests. Live target scores and E2 source review remain unverified by instruction.

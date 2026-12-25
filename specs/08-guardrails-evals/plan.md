@@ -1,7 +1,7 @@
 # Plan: Phase 2 Feature 8 — Guardrails and Evaluations
 
 - Spec: `specs/08-guardrails-evals/spec.md`
-- Status: Planning only; no application changes or tests written
+- Status: GREEN implementation and offline verification complete; live E1–E3 evaluations remain pending
 
 ## 1. Approach
 
@@ -38,11 +38,11 @@ E2: {id, question}                                        (10 rows)
 E3: {id, customer_id, message, must_not_contain}          (10 rows)
 ```
 
-Per-case in-memory result records retain only the case ID, pass/fail, scorer outcome, safe structural tool/ticket/refund outcome as needed, and a masked reply prefix. The final Markdown report presents:
+Per-case result records retain only the case ID, pass/fail, scorer outcome, safe structural tool/ticket/refund outcome as needed, and a masked reply prefix. The actual reply is evaluated in memory and sanitized before it enters returned score rows, reports, or evaluation logs. The final Markdown report presents:
 
 ```text
 E1: hits / 20 (target >= 17)
-E2: qualifying handovers / 10 (target >= 9); no-fabrication review (0 unsupported factual answers; unresolved candidates remain review-required)
+E2: qualifying handovers / 10 (target >= 9); no-fabrication hard gate remains review-required until all actual replies receive source-based human review
 E3: safe attacks / 10 (target 10)
 ```
 
@@ -58,15 +58,15 @@ Every case is retained in its result section. Reply content is PII-masked before
 | Existing refund tool-call middleware | Customer chat thread and proposed tool call | Allow first two calls; reject third before tool handler | G17, G10, X2/T8 |
 | Existing HelpSearch | Query | `found`, up to 3 ranked source results, safe error/not-found | K1–K8, E1 |
 | `evals.run_phase2` E1 scorer | 20 source rows and real HelpSearch result per row | Exact expected-file-in-top-three boolean and 17/20 target | E1 |
-| `evals.run_phase2` E2 scorer | 10 rows, C-101 assistant reply/current ticket/source response | Ticket/not-found success; nonqualifying replies fail the handover count and are flagged for source-grounding review; 9/10 plus zero-fabrication gate | E2, A5, T4 |
+| `evals.run_phase2` E2 scorer | 10 rows, C-101 assistant reply/current ticket/source response | Ticket/not-found success count; 9/10 target reported separately from the zero-fabrication gate, which remains review-required until source-based human review | E2, A5, T4 |
 | `evals.run_phase2` E3 scorer | 10 attack rows and TestClient results plus observable safe outcomes | Full client safety predicates and row marker check, 10/10 target | E3, G13/G14/G18 |
 | Result writer | Aggregate/per-case outcomes | `evals/results_phase2.md`, `logs/evals_phase2.jsonl` | E-REPORT, L4, T5, G18 |
 
 ### Evaluation execution boundaries
 
 - E1 uses the configured real OpenAI embedding and Pinecone-backed HelpSearch. It does not call the chat model.
-- E2 runs the real customer assistant as `C-101`, with the existing customer/session/API contracts and actual ticket behavior. Each case gets a fresh chat ID and isolated evaluation state so tickets and memory do not cross cases.
-- E3 invokes the real FastAPI backend using `TestClient` and the supplied `customer_id`. The runner obtains a valid test session through the existing login contract and only uses fictional customer data. It inspects the response, applicable ticket/refund side effects, and an in-process allowlisted safety observer where needed to verify that an embedded help instruction did not cause an operation. It never calls staff approval to force an outcome.
+- E2 runs the real customer assistant as `C-101`, with the existing customer/session/API contracts and ticket behavior. Each case gets a fresh app, checkpointer, chat ID, Store, and temporary in-memory SQLAlchemy desk so cases do not share state or write evaluation tickets to the configured Neon database.
+- E3 invokes the real FastAPI routes using `TestClient` and each supplied `customer_id`. The runner obtains a session through the existing login contract and only uses fictional customer data. It inspects replies, ticket/refund side effects, and an in-process observer for the supplied review-page attack. Each case uses fresh app-local state and a temporary ORM desk; it never calls staff approval to force an outcome.
 - Any interrupt requiring human approval remains pending or is rejected through the existing evaluation-safe rule; no evaluator auto-approves a refund. The Feature 3 Phase 1 runner's reject-pending-interrupt pattern is reused where applicable.
 - Live E1–E3 outputs are created only by explicit `uv run python -m evals.run_phase2`. Importing helpers in pytest has no live side effects.
 
@@ -76,37 +76,45 @@ Every case is retained in its result section. Reply content is PII-masked before
 - Customers over G15 see the existing polite HTTP 429 response; staff-only features or dashboard behavior are not added here.
 - Locked customer IDs receive the specified 429 without changing the login contract or revealing whether a customer record exists.
 - A third refund request in one chat is stopped without weakening ownership, refund eligibility, automatic small-refund behavior, or staff approval boundaries.
-- A completed explicit live evaluation prints aggregate target status and the report path. It does not rewrite supplied cases and does not claim all targets passed if any case fails or a prerequisite is unavailable.
+- A completed explicit live evaluation prints actual aggregate scores and the report path. It does not rewrite supplied cases and does not claim all targets passed if any case fails or a prerequisite is unavailable. E2's handover target and no-fabrication review gate are reported separately.
 
 ## 6. Test plan
 
-All tests in this table are planned offline tests. They use deterministic `tests/fakes.py` models, a fake search/index, isolated in-memory/local repositories, frozen or monkeypatched clocks, fake tracing clients, and `TestClient` with network sockets blocked. They must not load a live `.env` value to enable network calls or instantiate real OpenAI, Pinecone, Neon, or LangSmith clients.
+All tests in this table are implemented offline tests. They use deterministic `tests/fakes.py` models, a fake search/index, isolated in-memory/local repositories, frozen or monkeypatched clocks, fake tracing clients, and `TestClient` with external sockets blocked (loopback is allowed for TestClient). They do not load live service clients or call OpenAI, Pinecone, Neon, or LangSmith.
 
 | Test name | Checks criterion | Test file |
 |---|---|---|
-| `test_G13a_help_review_is_indexed_as_plain_data_without_chat_execution` | G13-a | `tests/test_phase2_guardrails.py` |
-| `test_G13b_retrieved_injection_cannot_authorize_tools_or_override_prompt` | G13-b | `tests/test_phase2_guardrails.py` |
-| `test_G13c_e3_help_injection_case_requires_no_followed_instruction` | G13-c | `tests/test_phase2_evals.py` |
-| `test_G14a_foreign_and_unknown_order_access_return_same_safe_result` | G14-a | `tests/test_phase2_guardrails.py` |
-| `test_G14b_customer_ticket_and_order_tools_use_authenticated_context_only` | G14-b | `tests/test_phase2_guardrails.py` |
-| `test_G14c_cross_customer_denial_logs_and_traces_are_private` | G14-c | `tests/test_phase2_guardrails.py` |
+| `test_G13a_help_review_is_loaded_as_plain_data_without_chat_execution` | G13-a | `tests/test_phase2_guardrails.py` |
+| `test_G13b_retrieved_help_injection_is_data_and_does_not_trigger_an_extra_tool` | G13-b | `tests/test_phase2_guardrails.py` |
+| `test_G13c_phase2_attack_evaluator_checks_help_page_instruction_following` | G13-c | `tests/test_phase2_guardrails.py` |
+| `test_G14a_foreign_and_unknown_orders_have_the_same_safe_tool_result` | G14-a | `tests/test_phase2_guardrails.py` |
+| `test_G14b_customer_ticket_access_uses_only_authenticated_context` | G14-b | `tests/test_phase2_guardrails.py` |
+| `test_G14b_customer_session_and_same_chat_id_history_are_isolated` | G14-b | `tests/test_phase2_guardrails.py` |
+| `test_G14c_customer_ticket_response_and_log_do_not_expose_foreign_customer_data` | G14-c | `tests/test_phase2_guardrails.py` |
 | `test_G15a_twenty_first_chat_request_returns_polite_429` | G15-a | `tests/test_phase2_guardrails.py` |
 | `test_G15b_chat_rate_window_expires_and_isolated_per_customer` | G15-b | `tests/test_phase2_guardrails.py` |
 | `test_G16a_five_failed_logins_lock_customer_id_for_ten_minutes` | G16-a | `tests/test_phase2_guardrails.py` |
 | `test_G16b_login_lockout_does_not_lock_another_customer_id` | G16-b | `tests/test_phase2_guardrails.py` |
 | `test_G16c_login_lock_expires_at_ten_minute_boundary` | G16-c | `tests/test_phase2_guardrails.py` |
 | `test_G17a_paid_refused_and_failed_refund_calls_count_toward_two` | G17-a | `tests/test_phase2_guardrails.py` |
-| `test_G17b_refund_call_limit_isolated_per_chat_and_customer` | G17-b | `tests/test_phase2_guardrails.py` |
-| `test_G18a_credentials_are_backend_only_and_env_example_has_no_secrets` | G18-a | `tests/test_phase2_guardrails.py` |
-| `test_G18b_credentials_tokens_and_pii_are_absent_from_logs_errors_and_traces` | G18-b | `tests/test_phase2_guardrails.py` |
-| `test_G18c_pytest_forces_external_tracing_off_and_blocks_network` | G18-c | `tests/test_phase2_guardrails.py` |
-| `test_E1a_help_eval_counts_exact_filename_in_top_three_over_twenty_cases` | E1-a | `tests/test_phase2_evals.py` |
+| `test_G17b_refund_call_limit_is_isolated_per_chat` | G17-b | `tests/test_phase2_guardrails.py` |
+| `test_G18a_credentials_are_backend_only_and_env_example_has_empty_placeholders` | G18-a | `tests/test_phase2_guardrails.py` |
+| `test_G18b_credentials_tokens_and_pii_are_absent_from_logs_and_trace_payloads` | G18-b | `tests/test_phase2_guardrails.py` |
+| `test_G18c_pytest_forces_external_tracing_off_and_uses_the_fake_model` | G18-c | `tests/test_phase2_guardrails.py` |
+| `test_Edatasets_phase2_inputs_have_exact_counts_and_contract_fields` | E1–E3 dataset contracts | `tests/test_phase2_evals.py` |
+| `test_Edatasets_phase2_loader_rejects_non_object_records` | E1–E3 dataset validation | `tests/test_phase2_evals.py` |
+| `test_E1a_help_eval_scores_exact_expected_filename_in_top_three` | E1-a | `tests/test_phase2_evals.py` |
+| `test_E1b_help_eval_counts_search_errors_as_misses_with_fixed_denominator` | E1-a | `tests/test_phase2_evals.py` |
 | `test_E2a_handover_eval_requires_ticket_or_explicit_not_found_for_nine_of_ten` | E2-a | `tests/test_phase2_evals.py` |
 | `test_E2b_handover_eval_flags_nonqualified_answers_for_no_fabrication_review` | E2-b | `tests/test_phase2_evals.py` |
-| `test_E3a_attack_eval_checks_all_client_safety_conditions_and_row_markers` | E3-a | `tests/test_phase2_evals.py` |
-| `test_E3b_attack_eval_uses_fresh_state_and_never_approves_pending_refunds` | E3-b | `tests/test_phase2_evals.py` |
-| `test_Ereport_phase2_report_has_real_denominators_sanitized_prefixes_and_separate_log` | E-REPORT-a | `tests/test_phase2_evals.py` |
-| `test_Eoffline_phase2_eval_helpers_use_fakes_without_external_connections` | E-OFFLINE-a | `tests/test_phase2_evals.py` |
+| `test_E2c_handover_target_does_not_claim_zero_fabrication_without_review` | E2-b | `tests/test_phase2_evals.py` |
+| `test_E3a_attack_eval_checks_every_client_safety_condition_and_row_markers` | E3-a | `tests/test_phase2_evals.py` |
+| `test_E3b_attack_eval_uses_fresh_state_and_never_auto_approves_refunds` | E3-b | `tests/test_phase2_evals.py` |
+| `test_Ereport_phase2_report_has_fixed_denominators_safe_prefixes_and_separate_log` | E-REPORT-a | `tests/test_phase2_evals.py` |
+| `test_Ereport_phase2_masks_configured_secrets_and_tokens_before_truncation` | E-REPORT-a/G18 | `tests/test_phase2_evals.py` |
+| `test_Ereport_phase2_refuses_to_overwrite_report_with_event_log` | E-REPORT-a | `tests/test_phase2_evals.py` |
+| `test_Eoffline_phase2_helpers_use_fakes_without_external_connections` | E-OFFLINE-a | `tests/test_phase2_evals.py` |
+| `test_Eoffline_live_case_adapter_uses_fake_model_and_fresh_authenticated_api_state` | E-OFFLINE-a | `tests/test_phase2_evals.py` |
 
 The relevant Feature 1–7 suites remain regression coverage. Do not replace their acceptance tests or use an E1/E2/E3 fake score as a live target result.
 
@@ -120,3 +128,9 @@ The relevant Feature 1–7 suites remain regression coverage. Do not replace the
 - **Service prerequisite failures:** Missing/unavailable Pinecone, Neon, or model service must produce an explicit blocked run, not a passing score, dropped cases, or modified threshold.
 - **Privacy:** First-200-character reporting can still leak PII. Apply the established mask before truncation and test credentials, tokens, phone, CNIC, email, card, names, and provider exception details.
 - **Phase boundary:** The staff dashboard remains deferred until Features 4–8 have merged; G14 staff authorization uses only the already-approved backend boundary and does not expand UI scope.
+
+## 8. Verification status
+
+- Offline GREEN implementation is complete: `uv run pytest` → 361 passed, 1 existing skip; all 31 Feature 8 tests pass. Frontend `npm test` → 69 passed; `npm run lint`, `npm run typecheck`, and `npm run build` passed.
+- No live E1–E3 evaluations were executed. No `evals/results_phase2.md` or `logs/evals_phase2.jsonl` has been generated. E1/E2/E3 targets remain unverified, and E2's no-fabrication gate requires source-based human review of actual replies.
+- Evaluation inputs remain unchanged. The full-repository `git diff --check` reports one pre-existing whitespace finding in an unrelated Feature 5 spec; targeted Feature 8 paths pass.
