@@ -46,6 +46,8 @@ def load_cases(path: str | Path) -> list[dict[str, Any]]:
         raise ValueError(f"{source.name} must contain exactly {expected_count} records")
     identifiers: set[str] = set()
     for index, row in enumerate(rows, start=1):
+        if not isinstance(row, dict):
+            raise ValueError(f"{source.name} record {index} must be a JSON object")
         if set(row) != expected_keys:
             raise ValueError(f"{source.name} record {index} has an invalid field set")
         case_id = row.get("id")

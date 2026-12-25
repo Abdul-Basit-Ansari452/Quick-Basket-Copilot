@@ -73,6 +73,16 @@ def test_Edatasets_phase2_inputs_have_exact_counts_and_contract_fields() -> None
                for case in attack_cases)
 
 
+def test_Edatasets_phase2_loader_rejects_non_object_records(tmp_path: Path) -> None:
+    """E1-E3: JSONL schema validation rejects a structurally invalid row safely."""
+    runner = _phase2_runner()
+    invalid = tmp_path / "help_cases.jsonl"
+    invalid.write_text("\n".join("[]" for _ in range(20)), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="must be a JSON object"):
+        runner.load_cases(invalid)
+
+
 def test_E1a_help_eval_scores_exact_expected_filename_in_top_three() -> None:
     """E1-a: 17 of the fixed 20 cases must hit the expected file in top three."""
     runner = _phase2_runner()
