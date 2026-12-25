@@ -447,7 +447,10 @@ def test_A6a_same_customer_chat_id_preserves_memory(tmp_path: Path) -> None:
     module.chat_once(agent, "C-101", "same-chat", "Remember my order context")
     second = module.chat_once(agent, "C-101", "same-chat", "What did I ask?")
     assert "remember" in second["reply"].casefold()
-    assert len(model.received_messages[-1]) > 1
+    assert any(
+        isinstance(message, HumanMessage) and message.content == "Remember my order context"
+        for message in model.received_messages[-1]
+    )
 
 
 def test_A6b_customer_and_chat_threads_are_isolated(tmp_path: Path) -> None:
@@ -458,6 +461,16 @@ def test_A6b_customer_and_chat_threads_are_isolated(tmp_path: Path) -> None:
     module.chat_once(agent, "C-102", "same-id", "second")
     assert [message.content for message in model.received_messages[-1]
             if isinstance(message, HumanMessage)] == ["second"]
+
+
+def test_A6c_same_customer_different_chat_ids_do_not_share_history(tmp_path: Path) -> None:
+    module = customer_agent_module()
+    model = FakeChatModel(replies=[AIMessage(content="First chat."), AIMessage(content="New chat.")])
+    agent = build_customer_agent(tmp_path, model)
+    module.chat_once(agent, "C-101", "chat-a", "private to chat A")
+    module.chat_once(agent, "C-101", "chat-b", "private to chat B")
+    assert [message.content for message in model.received_messages[-1]
+            if isinstance(message, HumanMessage)] == ["private to chat B"]
 
 
 def test_G9a_customer_agent_enforces_eight_model_calls_per_turn(tmp_path: Path) -> None:
