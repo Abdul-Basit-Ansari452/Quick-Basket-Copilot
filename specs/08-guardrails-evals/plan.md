@@ -1,7 +1,7 @@
 # Plan: Phase 2 Feature 8 — Guardrails and Evaluations
 
 - Spec: `specs/08-guardrails-evals/spec.md`
-- Status: GREEN implementation and offline verification complete; live E1–E3 evaluations remain pending
+- Status: GREEN implementation and offline verification complete; live E1–E3 evaluations are blocked at preflight. The configured Pinecone project returns no indexes. Neon is reachable, but the expected tables and Alembic history are absent and the target is not identifiable as development/evaluation from its configured name. Do not run evaluations until the infrastructure target is confirmed and provisioned.
 
 ## 1. Approach
 
