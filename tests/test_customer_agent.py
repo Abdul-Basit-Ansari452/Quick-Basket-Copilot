@@ -453,6 +453,40 @@ def test_A5b_help_not_found_does_not_guess_and_offers_handover(tmp_path: Path) -
     assert "ticket" in result["reply"].casefold()
 
 
+def test_A5e_unsupported_question_without_tool_evidence_uses_safe_not_found_reply() -> None:
+    """A5/E2: an unsupported answer from the model is replaced when no tool grounded it."""
+    module = customer_agent_module()
+
+    class UnsupportedModelResult:
+        def invoke(self, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+            return {"messages": [AIMessage(content="Supplier information is in About QuickBasket.")]}
+
+    result = module.chat_once(
+        UnsupportedModelResult(), "C-101", "unsupported-supplier",
+        "Can my company become a QuickBasket supplier?",
+    )
+
+    assert result["reply"] == module.UNSUPPORTED_REPLY
+    assert "supplier information is in" not in result["reply"].casefold()
+    assert result["sources"] == []
+    assert result["ticket"] is None
+
+
+def test_A5f_unsupported_question_fallback_preserves_urdu_language() -> None:
+    """A5: the deterministic no-source fallback respects Urdu script."""
+    module = customer_agent_module()
+
+    class UnsupportedModelResult:
+        def invoke(self, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+            return {"messages": [AIMessage(content="کچھ غیر مصدقہ جواب")]}
+
+    result = module.chat_once(
+        UnsupportedModelResult(), "C-101", "unsupported-urdu", "کیا آپ یہ سروس فراہم کرتے ہیں؟",
+    )
+
+    assert result["reply"] == module.UNSUPPORTED_REPLY_URDU
+
+
 def test_A5c_customer_prompt_supports_languages_and_quickbasket_scope(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
