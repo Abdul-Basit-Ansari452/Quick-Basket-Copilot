@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -9,9 +10,44 @@ from typing import Any
 from copilot.safety import mask_pii
 
 
+_SENSITIVE_FIELDS = (
+    "api_key", "apikey", "access_token", "refresh_token", "token",
+    "authorization", "password", "secret", "credential", "database_url",
+)
+_SENSITIVE_ASSIGNMENT = re.compile(
+    r"(?i)(\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|"
+    r"authorization|password|secret|credential)\b\s*[:=]\s*)"
+    r"(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+)
+
+
+def sanitize_text(text: str) -> str:
+    """Apply the log privacy boundary to text before storage or evaluation reporting."""
+    safe = text
+    secret_names = {
+        "OPENAI_API_KEY", "PINECONE_API_KEY", "LANGSMITH_API_KEY",
+        "DATABASE_URL", "STAFF_PASSWORD",
+    }
+    secret_names.update(
+        name for name in os.environ
+        if name.endswith(("_API_KEY", "_ACCESS_TOKEN", "_CLIENT_SECRET"))
+    )
+    configured_values = sorted(
+        (os.environ.get(name, "") for name in secret_names),
+        key=len,
+        reverse=True,
+    )
+    for secret in configured_values:
+        if secret:
+            safe = safe.replace(secret, "[REDACTED]")
+    safe = _SENSITIVE_ASSIGNMENT.sub(r"\1[REDACTED]", safe)
+    return mask_pii(safe)
+
+
 def _private(value: Any, key: str = "") -> Any:
-    """Mask personal data recursively and omit configured API key values."""
-    if key.casefold() in {"api_key", "openai_api_key"}:
+    """Mask personal data, credentials, and tokens recursively before logging."""
+    normalized_key = key.casefold().replace("-", "_")
+    if any(name in normalized_key for name in _SENSITIVE_FIELDS):
         return "[REDACTED]"
     if isinstance(value, dict):
         return {
@@ -21,9 +57,7 @@ def _private(value: Any, key: str = "") -> Any:
     if isinstance(value, (list, tuple)):
         return [_private(item) for item in value]
     if isinstance(value, str):
-        api_key = os.getenv("OPENAI_API_KEY")
-        safe = value.replace(api_key, "[REDACTED]") if api_key else value
-        return mask_pii(safe)
+        return sanitize_text(value)
     return value
 
 

@@ -10,6 +10,19 @@ from typing import Any
 
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from pinecone.exceptions import NotFoundException
+
+
+_DOCUMENT_EMBEDDING_CONTEXT = "Frequently asked customer support question: "
+_DOCUMENT_ANSWER_CONTEXT = ". Answer from QuickBasket: "
+_QUERY_EMBEDDING_CONTEXT = "Customer asks about QuickBasket: "
+_QUERY_STOP_WORDS = frozenset({
+    "about", "after", "also", "and", "are", "can", "could", "did", "does",
+    "for", "from", "have", "how", "into", "is", "it", "may", "must", "not",
+    "of", "on", "our", "should", "the", "their", "them", "there", "these",
+    "this", "those", "to", "was", "were", "what", "when", "where", "which",
+    "who", "with", "would", "you", "your", "quickbasket",
+})
 
 
 def _namespace() -> str:
@@ -32,6 +45,41 @@ def _response_value(response: Any, name: str, default: Any = None) -> Any:
     if isinstance(response, dict):
         return response.get(name, default)
     return getattr(response, name, default)
+
+
+def _term_root(term: str) -> str:
+    """Apply a deliberately small suffix normalizer for lexical support checks."""
+    if len(term) > 5 and term.endswith("ies"):
+        return term[:-3] + "y"
+    if len(term) > 5 and term.endswith("ing"):
+        return term[:-3]
+    if len(term) > 4 and term.endswith("ed"):
+        return term[:-2]
+    if len(term) > 4 and term.endswith("es"):
+        return term[:-2]
+    if len(term) > 3 and term.endswith("s"):
+        return term[:-1]
+    return term
+
+
+def _has_query_term_support(query: str, text: str) -> bool:
+    """Require content-word overlap so cosine alone cannot cite an unrelated page."""
+    query_terms = {
+        _term_root(term)
+        for term in re.findall(r"[a-z0-9]+", query.casefold())
+        if len(term) >= 3 and term not in _QUERY_STOP_WORDS
+    }
+    text_terms = {
+        _term_root(term)
+        for term in re.findall(r"[a-z0-9]+", text.casefold())
+        if len(term) >= 3
+    }
+    return any(
+        left == right
+        or (min(len(left), len(right)) >= 5 and (left.startswith(right) or right.startswith(left)))
+        for left in query_terms
+        for right in text_terms
+    )
 
 
 def _validate_index(client: Any, index: Any, collection: str) -> None:
@@ -142,7 +190,12 @@ def build_index(
     chunks = split_pages(pages)
     records: list[dict[str, Any]] = []
     if chunks:
-        vectors = embeddings.embed_documents([chunk.page_content for chunk in chunks])
+        embedding_texts = [
+            f"{_DOCUMENT_EMBEDDING_CONTEXT}{chunk.metadata.get('heading', '')}"
+            f"{_DOCUMENT_ANSWER_CONTEXT}{chunk.page_content}"
+            for chunk in chunks
+        ]
+        vectors = embeddings.embed_documents(embedding_texts)
         if len(vectors) != len(chunks) or any(len(vector) != 1536 for vector in vectors):
             raise RuntimeError("Configured embeddings must return 1536 dimensions for every chunk.")
         records = [
@@ -156,7 +209,13 @@ def build_index(
             }
             for chunk, vector in zip(chunks, vectors, strict=True)
         ]
-    index.delete(delete_all=True, namespace=namespace)
+    try:
+        index.delete(delete_all=True, namespace=namespace)
+    except NotFoundException as exc:
+        # Pinecone returns 404 when delete_all targets a namespace with no vectors.
+        # That is the expected initial-ingestion state; other 404s still fail closed.
+        if "namespace not found" not in str(exc).casefold():
+            raise
     if records:
         index.upsert(vectors=records, namespace=namespace)
     return {"pages": len(pages), "chunks": len(chunks)}
@@ -184,12 +243,12 @@ class HelpSearch:
             namespace = _namespace()
             index = _index(self.client, self.collection)
             _validate_index(self.client, index, self.collection)
-            vector = self.embeddings.embed_query(query)
+            vector = self.embeddings.embed_query(f"{_QUERY_EMBEDDING_CONTEXT}{query}")
             if len(vector) != 1536:
                 raise RuntimeError("Configured embeddings must return 1536 dimensions for queries.")
             response = index.query(
                 vector=vector,
-                top_k=3,
+                top_k=20,
                 namespace=namespace,
                 include_metadata=True,
             )
@@ -203,9 +262,15 @@ class HelpSearch:
                 file_name = str(metadata.get("file", ""))
                 if file_name not in self.allowed_files:
                     continue
+                text = str(metadata.get("text", ""))
+                support_text = (
+                    f"{metadata.get('title', '')} {metadata.get('heading', '')} {text}"
+                )
+                if not _has_query_term_support(query, support_text):
+                    continue
                 eligible.append(
                     {
-                        "text": str(metadata.get("text", "")),
+                        "text": text,
                         "source": str(metadata.get("source", "")),
                         "file": file_name,
                         "score": float(score),
