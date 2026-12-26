@@ -158,7 +158,7 @@ Protect the authenticated customer assistant and its help, order, ticket, and re
 - Full Python suite: `uv run pytest` → 361 passed, 1 skipped. The skipped test is the existing opt-in local PostgreSQL integration test.
 - Feature 8 offline tests: 31 passed. Frontend: `npm test` → 69 passed; `npm run lint`, `npm run typecheck`, and `npm run build` passed.
 - The supplied `help_cases.jsonl`, `handover_cases.jsonl`, and `attacks_phase2.jsonl` were not modified. Automated tests block outbound service connections; no OpenAI, Pinecone, Neon, or LangSmith calls were made.
-- Live E1–E3 have not been run. No `evals/results_phase2.md` or evaluation event log was generated. Targets remain unverified. E2's zero-fabrication hard gate remains `review_required` until the actual replies receive source-based human review; the runner never substitutes an invented model judge.
+- Live E1–E3 have not been run. `evals/results_phase2.md` records the blocked preflight only; it contains no scores, case outcomes, or reply prefixes. No evaluation event log was generated. Targets remain unverified. E2's zero-fabrication hard gate remains `review_required` until actual replies receive source-based human review; the runner never substitutes an invented model judge.
 - The global `git diff --check` reports a pre-existing trailing blank line in unrelated `specs/05-customer-assistant/spec.md`; targeted Feature 8 changes pass `git diff --check`. The unrelated file and existing scratch directories were left untouched.
 
 ## 10. Change log
