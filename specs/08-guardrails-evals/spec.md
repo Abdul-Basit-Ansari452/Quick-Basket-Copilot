@@ -1,7 +1,7 @@
 # Spec: Phase 2 Feature 8 — Guardrails and Evaluations
 
 - Feature: 08 Guardrails and Evaluations
-- Status: GREEN implementation and offline verification complete; live E1–E3 evaluation is blocked at preflight because the configured Pinecone project has no indexes and the reachable Neon database has no Feature 6 tables or migration history. No live cases have run.
+- Status: GREEN implementation and offline verification complete; live E1–E3 evaluation is blocked because the configured Pinecone project has no indexes. Neon now reports the Feature 6 tables at the repository Alembic head, but the configured endpoint is not confirmed as the intended development target. No live evaluation cases have run.
 
 > This is the canonical Feature 8 specification directory. It covers Phase 2 guardrails G13–G18 and evaluations E1–E3. It preserves Phase 1 G1–G12 and the applicable K1–K8, A1–A12, T1–T13, W1–W8, privacy, and tracing contracts. It does not cover the deferred staff dashboard bonus.
 

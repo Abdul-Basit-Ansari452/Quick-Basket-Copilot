@@ -1,7 +1,7 @@
 # Plan: Phase 2 Feature 8 — Guardrails and Evaluations
 
 - Spec: `specs/08-guardrails-evals/spec.md`
-- Status: GREEN implementation and offline verification complete; live E1–E3 evaluations are blocked at preflight. The configured Pinecone project returns no indexes. Neon is reachable, but the expected tables and Alembic history are absent and the target is not identifiable as development/evaluation from its configured name. Do not run evaluations until the infrastructure target is confirmed and provisioned.
+- Status: GREEN implementation and offline verification complete; live E1–E3 evaluations are blocked at preflight because the configured Pinecone project returns no indexes. Neon currently has the required tables and current revision equal to head, but the endpoint is not confirmed as the intended development target. Do not perform persistent Feature 7 verification until the endpoint identity is confirmed.
 
 ## 1. Approach
 
@@ -132,5 +132,5 @@ The relevant Feature 1–7 suites remain regression coverage. Do not replace the
 ## 8. Verification status
 
 - Offline GREEN implementation is complete: `uv run pytest` → 361 passed, 1 existing skip; all 31 Feature 8 tests pass. Frontend `npm test` → 69 passed; `npm run lint`, `npm run typecheck`, and `npm run build` passed.
-- No live E1–E3 evaluations were executed. No `evals/results_phase2.md` or `logs/evals_phase2.jsonl` has been generated. E1/E2/E3 targets remain unverified, and E2's no-fabrication gate requires source-based human review of actual replies.
+- No live E1–E3 evaluations were executed. `evals/results_phase2.md` contains a preflight-only blocker record, not evaluation scores or case results; no `logs/evals_phase2.jsonl` was generated. E1/E2/E3 targets remain unverified, and E2's no-fabrication gate requires source-based human review of actual replies.
 - Evaluation inputs remain unchanged. The full-repository `git diff --check` reports one pre-existing whitespace finding in an unrelated Feature 5 spec; targeted Feature 8 paths pass.
