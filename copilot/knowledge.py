@@ -10,6 +10,7 @@ from typing import Any
 
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from pinecone.exceptions import NotFoundException
 
 
 def _namespace() -> str:
@@ -156,7 +157,13 @@ def build_index(
             }
             for chunk, vector in zip(chunks, vectors, strict=True)
         ]
-    index.delete(delete_all=True, namespace=namespace)
+    try:
+        index.delete(delete_all=True, namespace=namespace)
+    except NotFoundException as exc:
+        # Pinecone returns 404 when delete_all targets a namespace with no vectors.
+        # That is the expected initial-ingestion state; other 404s still fail closed.
+        if "namespace not found" not in str(exc).casefold():
+            raise
     if records:
         index.upsert(vectors=records, namespace=namespace)
     return {"pages": len(pages), "chunks": len(chunks)}

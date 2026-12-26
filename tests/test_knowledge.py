@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pinecone.exceptions import NotFoundException
 
 from tests.fakes import DeterministicEmbeddings
 
@@ -48,7 +49,14 @@ class FakeIndex:
         return {"dimension": self.dimension, "metric": self.metric}
 
     def describe_index_stats(self) -> dict[str, Any]:
-        return {"dimension": self.dimension, "namespaces": {}}
+        counts: dict[str, int] = {}
+        for vector in self.vectors.values():
+            namespace = str(vector.get("namespace", ""))
+            counts[namespace] = counts.get(namespace, 0) + 1
+        return {
+            "dimension": self.dimension,
+            "namespaces": {name: {"vector_count": count} for name, count in counts.items()},
+        }
 
     def delete(self, **kwargs: Any) -> None:
         self.delete_calls.append(kwargs)
@@ -262,6 +270,26 @@ def test_K5a_repeated_rebuild_replaces_namespace_without_duplicates(monkeypatch:
     assert set(index.vectors) == first_ids
     assert len(index.delete_calls) == 2
     assert all(call.get("namespace") == "help-test" for call in index.delete_calls)
+
+
+def test_K5a_first_rebuild_treats_missing_namespace_as_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    """K5-a: a Pinecone 404 for an empty namespace must not stop initial ingestion."""
+    knowledge = _knowledge()
+    monkeypatch.setenv("PINECONE_NAMESPACE", "help-test")
+
+    class EmptyNamespaceIndex(FakeIndex):
+        def delete(self, **kwargs: Any) -> None:
+            self.delete_calls.append(kwargs)
+            raise NotFoundException(status=404, reason="Namespace not found")
+
+    index = EmptyNamespaceIndex()
+    result = knowledge.build_index(
+        FakePinecone(index), DeterministicEmbeddings(), collection="help-index", folder=str(HELP_DIR),
+    )
+
+    assert result["chunks"] > 0
+    assert index.delete_calls == [{"delete_all": True, "namespace": "help-test"}]
+    assert len(index.vectors) == result["chunks"]
 
 
 def test_K6a_search_returns_three_best_results_with_sources_and_scores(monkeypatch: pytest.MonkeyPatch) -> None:
