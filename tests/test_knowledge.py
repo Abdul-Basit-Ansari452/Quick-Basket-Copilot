@@ -207,7 +207,11 @@ def test_K3a_index_and_query_use_configured_1536_dimension_fake_embeddings(
         for call in client.fake_index.upsert_calls
         for vector in call["vectors"]
     )
-    assert embeddings.query_inputs == ["delivery fee"]
+    assert all(
+        text.startswith("Frequently asked customer support question:")
+        for text in embeddings.document_inputs[0]
+    )
+    assert embeddings.query_inputs == ["Customer asks about QuickBasket: delivery fee"]
     assert len(client.fake_index.query_calls[0]["vector"]) == 1536
 
 
@@ -298,7 +302,7 @@ def test_K6a_search_returns_three_best_results_with_sources_and_scores(monkeypat
     monkeypatch.setenv("PINECONE_NAMESPACE", "help-test")
     index = FakeIndex()
     index.matches = [
-        _match(f"text {score}", "03-delivery-times-and-fees.md", f"Delivery › Heading {rank}", score, str(rank))
+        _match(f"refund policy text {score}", "03-delivery-times-and-fees.md", f"Delivery › Heading {rank}", score, str(rank))
         for rank, score in enumerate((0.65, 0.96, 0.78, 0.99), 1)
     ]
     result = knowledge.HelpSearch(FakePinecone(index), DeterministicEmbeddings(), min_score=0.6).search("refund")
@@ -344,6 +348,30 @@ def test_K8a_pinecone_failure_returns_clear_safe_error_without_crashing(
     assert isinstance(result["error"], str) and result["error"]
     assert secret not in result["error"]
     assert "internal-host" not in result["error"]
+
+
+def test_K8c_high_cosine_match_without_query_term_support_is_not_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """K8: an unrelated high-score passage is not promoted to a sourced answer."""
+    knowledge = _knowledge()
+    monkeypatch.setenv("PINECONE_NAMESPACE", "help-test")
+    index = FakeIndex()
+    index.matches = [
+        _match(
+            "Everyday grocery and home support information.",
+            "01-about-quickbasket.md",
+            "About QuickBasket › What we do",
+            0.91,
+            "unrelated-high-score",
+        )
+    ]
+
+    result = knowledge.HelpSearch(
+        FakePinecone(index), DeterministicEmbeddings(), collection="help-index", min_score=0.6,
+    ).search("How do I buy a car?")
+
+    assert result == {"found": False, "results": [], "error": None}
 
 
 def test_K8b_missing_help_documents_returns_not_found_without_crashing(tmp_path: Path) -> None:
