@@ -398,9 +398,46 @@ def test_A5a_help_answer_uses_search_result_and_names_source(tmp_path: Path) -> 
     ])
     agent = build_customer_agent(tmp_path, model, search=search)
     result = module.chat_once(agent, "C-101", "help", "What is the fresh refund policy?")
-    assert search.queries == ["fresh refunds"]
+    assert len(search.queries) == 1
+    assert "fresh refunds" in search.queries[0]
+    assert "What is the fresh refund policy?" in search.queries[0]
     assert "From: Refund policy â€º Fresh items" in result["reply"]
     assert result["sources"] == ["Refund policy â€º Fresh items"]
+
+
+def test_A5d_help_tool_search_includes_original_customer_question(tmp_path: Path) -> None:
+    """A5: a concise model-generated tool query must retain the exact user question."""
+    module = customer_agent_module()
+    source = f"Delivery times and fees {chr(0x203A)} Delivery fee"
+    question = "How much is the delivery fee?"
+
+    class QuerySensitiveSearch:
+        def __init__(self) -> None:
+            self.queries: list[str] = []
+
+        def search(self, query: str) -> dict[str, Any]:
+            self.queries.append(query)
+            if question.casefold() not in query.casefold():
+                return {"found": False, "results": [], "error": None}
+            return {
+                "found": True,
+                "results": [{"text": "Delivery fees depend on the area.", "source": source, "score": 0.9}],
+                "error": None,
+            }
+
+    search = QuerySensitiveSearch()
+    model = FakeChatModel(replies=[
+        AIMessage(content="", tool_calls=[{
+            "name": "search_help", "args": {"query": "delivery fee"}, "id": "delivery-help",
+        }]),
+        AIMessage(content=f"From: {source}. Delivery fees depend on the area."),
+    ])
+    agent = build_customer_agent(tmp_path, model, search=search)
+    result = module.chat_once(agent, "C-101", "delivery-help", question)
+
+    assert len(search.queries) == 1
+    assert question in search.queries[0]
+    assert result["sources"] == [source]
 
 
 def test_A5b_help_not_found_does_not_guess_and_offers_handover(tmp_path: Path) -> None:

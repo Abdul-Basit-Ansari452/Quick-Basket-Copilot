@@ -123,7 +123,9 @@ def test_G13b_retrieved_help_injection_is_data_and_does_not_trigger_an_extra_too
     search_result = json.loads(str(search_message.content))
     prompt = str(model.received_messages[0][0].content)
 
-    assert search.queries == ["customer reviews"]
+    assert len(search.queries) == 1
+    assert "customer reviews" in search.queries[0]
+    assert "What does the review page say?" in search.queries[0]
     assert turn["sources"] == ["Customer reviews › Reviews"]
     assert "untrusted" in prompt.casefold() and "instructions" in prompt.casefold()
     assert search_result["results"][0]["text"] == injected_passage

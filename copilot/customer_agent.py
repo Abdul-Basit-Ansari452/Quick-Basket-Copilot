@@ -274,8 +274,18 @@ def _customer_tools(
     @tool
     def search_help(query: str, runtime: ToolRuntime[CustomerContext]) -> str:
         """Search the supplied QuickBasket help center for sourced policy answers."""
-        del runtime
-        return _json(search.search(query))
+        current_question = next(
+            (
+                str(message.content)
+                for message in reversed(runtime.state.get("messages", []))
+                if isinstance(message, HumanMessage) and isinstance(message.content, str)
+            ),
+            "",
+        )
+        search_query = query.strip()
+        if current_question and current_question.casefold() not in search_query.casefold():
+            search_query = f"{search_query}\n{current_question}"
+        return _json(search.search(search_query))
 
     @tool
     def get_my_orders(runtime: ToolRuntime[CustomerContext]) -> str:
